@@ -138,6 +138,10 @@ foi rodado só à mão, no passo do Gradle (`assembleGenericoDebug`). O `-Releas
   (`%USERPROFILE%\.pier\seed-pessoal.json`) e uma chave SSH (`%USERPROFILE%\.pier\fold\id_ed25519`), e o APK
   dele não é para distribuir.
 
+O APK genérico de cada versão fica na página de Releases do repositório, assinado com o certificado de
+impressão digital SHA-256 `c974ff4b033f878e6df9c0d35a6c3437b309bfba9f1ee306a101b78afa834b8e`.
+
 ## Licença
 
-MIT. O texto está em [`LICENSE`](LICENSE), na raiz do pacote.
+MIT. O texto está em [`LICENSE`](LICENSE), na raiz do pacote. Os avisos e as licenças do código de terceiros
+que vai embutido no binário e no APK estão em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
