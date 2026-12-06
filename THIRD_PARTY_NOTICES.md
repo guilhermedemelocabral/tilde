@@ -10,8 +10,19 @@ O que cada arquivo distribuído leva:
 - binário `pier` (Windows e Linux): a parte 1 (motor) e a parte 2 (tela), porque a tela vai embutida no motor;
 - APK: as partes 1 e 2, dentro de `lib/<abi>/libpier.so`, e a parte 3 (bibliotecas Android).
 
-As versões são as travadas neste repositório em `motor/go.mod`, `ui/package-lock.json` e
-`android/app/build.gradle.kts`. Os identificadores de licença seguem a lista SPDX.
+De onde vem a versão de cada componente:
+
+- motor: os dois módulos externos estão travados em `motor/go.mod`. A distribuição do Go é a go1.27.0, a
+  versão da linha `go` desse arquivo, e as cópias de `golang.org/x/*` de dentro da biblioteca padrão têm
+  as versões que essa distribuição traz;
+- tela: `@xterm/xterm`, `@xterm/addon-fit` e `vite` estão travados em `ui/package-lock.json`. Os outros
+  componentes da tabela da tela não têm versão própria registrada;
+- Android: `android/app/build.gradle.kts` declara duas bibliotecas (`androidx.core:core` e
+  `androidx.activity:activity`) e `android/build.gradle.kts` declara a versão do Kotlin. As demais são
+  resolvidas pelo Gradle a partir dessas declarações, na data do build, sem arquivo de trava. A tabela
+  da parte 3 traz a resolução de quando este arquivo foi escrito.
+
+Os identificadores de licença seguem a lista SPDX.
 
 ## 1. Motor (Go)
 
@@ -22,7 +33,7 @@ Módulos ligados no binário para `linux/amd64`, `linux/arm64` e `windows/amd64`
 | Go: runtime e biblioteca padrão | go1.27.0 | BSD-3-Clause | https://go.dev/dl/ |
 | golang.org/x/crypto, cópia que vem dentro da biblioteca padrão do Go | v0.52.1-0.20260526024921-9beb694f9766 | BSD-3-Clause | golang.org/x/crypto |
 | golang.org/x/net, cópia que vem dentro da biblioteca padrão do Go | v0.55.1-0.20260731170536-c1d18010be90 | BSD-3-Clause | golang.org/x/net |
-| golang.org/x/sys, cópia que vem dentro da biblioteca padrão do Go | v0.45.0 | BSD-3-Clause | golang.org/x/sys |
+| golang.org/x/sys, cópia que vem dentro da biblioteca padrão do Go (só o pacote `cpu`, e só nos binários para amd64) | v0.45.0 | BSD-3-Clause | golang.org/x/sys |
 | golang.org/x/text, cópia que vem dentro da biblioteca padrão do Go | v0.37.0 | BSD-3-Clause | golang.org/x/text |
 | github.com/coder/websocket | v1.8.15 | ISC | https://github.com/coder/websocket |
 | golang.org/x/crypto | v0.58.0 | BSD-3-Clause | https://go.googlesource.com/crypto |
@@ -327,11 +338,16 @@ O que entra no pacote final, além do código do próprio projeto.
 | @xterm/addon-fit | 0.11.0 | MIT | https://github.com/xtermjs/xterm.js/tree/master/addons/addon-fit |
 | vite: só o código de apoio que ele acrescenta ao pacote (carga de módulos e de partes) | 8.3.5 | MIT | https://github.com/vitejs/vite |
 | Lucide: traços de ícones copiados para `ui/src/icons.ts` | não registrada no código | ISC | https://github.com/lucide-icons/lucide |
+| Feather: trecho do traço do ícone de clipe em `ui/src/icons.ts` | não registrada no código | MIT | https://github.com/feathericons/feather |
 
 A tela usa as fontes do sistema: o pacote não leva arquivo de fonte. Os ícones são SVG escritos em
 `ui/src/icons.ts`. O traço da engrenagem é igual ao do ícone `settings` do Lucide (conferido com o pacote
-`lucide-static` 0.400.0), e os ícones de recarregar e de clipe seguem de perto o `rotate-cw` e o `paperclip`
-do mesmo conjunto.
+`lucide-static` 0.400.0), e o ícone de recarregar segue de perto o `rotate-cw` do mesmo conjunto.
+
+O ícone de clipe segue de perto o `paperclip`, desenho que existe no Feather e no Lucide. Com os números
+arredondados a uma casa, cinco dos oito trechos do traço casam com o `paperclip` dos dois conjuntos, dois
+só com o do Lucide (`lucide-static` 0.400.0) e um, o arco `a4 4 0 0 1 5.7 5.7`, só com o do Feather
+(`feather-icons` 4.29.2). Por isso os dois conjuntos estão na tabela, cada um com o seu aviso.
 
 ### @xterm/xterm: MIT
 
@@ -461,6 +477,34 @@ ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
 WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
+### Feather: MIT
+
+Arquivo `LICENSE` do pacote `feather-icons` 4.29.2:
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2013-2023 Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## 3. Android (APK)
