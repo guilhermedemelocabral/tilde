@@ -1,0 +1,128 @@
+<style>
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; }
+  @media (max-width:820px){ .duo { grid-template-columns:1fr; } }
+  .cap { text-align:center; font-size:.85rem; color:var(--text-secondary); margin-top:.4rem; }
+  .dev { width:100%; aspect-ratio:0.86; background:#1b1d21; border-radius:16px; border:7px solid #2a2c31;
+         display:flex; flex-direction:column; overflow:hidden; font:11px/1.45 ui-monospace,Consolas,monospace; color:#c9ccd1; text-align:left; }
+  .bar { display:flex; gap:4px; padding:5px; background:#24262b; border-bottom:1px solid #33363c; flex-shrink:0; align-items:center; overflow:hidden; }
+  .ham { padding:3px 8px; border-radius:5px; background:#30333a; color:#e6e8eb; }
+  .tab { padding:3px 9px; border-radius:6px 6px 0 0; background:#2c2f35; color:#9aa0a8; white-space:nowrap; }
+  .tab.on { background:#16181b; color:#e6e8eb; }
+  .tab small { color:#7d838c; }
+  .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8aa58a; margin-right:4px; vertical-align:middle; }
+  .dot.off { background:#5a5f66; }
+  .row { display:flex; flex:1; min-height:0; }
+  .side { width:44%; background:#202226; border-right:1px solid #33363c; display:flex; flex-direction:column; flex-shrink:0; }
+  .side-h { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; color:#7d838c; font-size:9.5px; letter-spacing:.06em; border-bottom:1px solid #33363c; }
+  .side-h b { color:#c9ccd1; font-weight:400; background:#30333a; border-radius:4px; padding:0 6px; margin-left:3px; }
+  .list { flex:1; overflow:hidden; }
+  .ws { padding:6px 8px 2px; color:#e6e8eb; display:flex; justify-content:space-between; }
+  .ws small { color:#7d838c; }
+  .sess { padding:3px 8px 3px 18px; color:#aab0b8; display:flex; justify-content:space-between; align-items:center; }
+  .sess.on { background:#2f343c; color:#e6e8eb; }
+  .ops { color:#6b717a; letter-spacing:.15em; }
+  .sess.on .ops { color:#c9ccd1; }
+  .empty-ws { padding:2px 8px 4px 18px; color:#6b717a; font-style:italic; }
+  .menu { margin:0 8px 0 18px; background:#2c2f35; border:1px solid #444850; border-radius:6px; padding:3px 0; font-size:10px; }
+  .menu div { padding:2px 8px; color:#c9ccd1; }
+  .foot { border-top:1px solid #33363c; padding:6px 8px; display:flex; flex-direction:column; gap:5px; }
+  .kill { text-align:center; padding:5px; border-radius:5px; border:1px solid #6e4a4a; color:#d9a9a9; background:#2b2223; }
+  .arch { color:#7d838c; font-size:10px; }
+  .term { flex:1; padding:8px 10px; overflow:hidden; white-space:pre; background:#16181b; }
+  .blank { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:#16181b; color:#7d838c; font-family:system-ui,sans-serif; font-size:12px; text-align:center; padding:12px; }
+  .blank .big { color:#c9ccd1; font-size:13px; }
+  .keys { display:flex; gap:3px; padding:5px; background:#24262b; border-top:1px solid #33363c; flex-shrink:0; }
+  .key { flex:1; text-align:center; padding:4px 0; background:#30333a; border-radius:4px; font-size:10px; }
+  .p { color:#9fbfa1; } .y { color:#d8c08e; } .c { color:#6b717a; }
+  .guess { margin-top:1.5rem; padding:.9rem 1.1rem; background:var(--bg-secondary); border:1px solid var(--border); border-radius:10px; font-size:.88rem; }
+  .guess ol { margin:.4rem 0 0 1.2rem; color:var(--text-secondary); }
+  .guess li { margin-bottom:.25rem; }
+</style>
+
+<h2>Menu com todas as sessões + encerrar embaixo</h2>
+<p class="subtitle">Esquerda: uso normal. Direita: app aberto sem nenhuma sessão.</p>
+
+<div class="duo">
+  <div>
+    <div class="dev">
+      <div class="bar">
+        <span class="ham">☰</span>
+        <span class="tab on"><span class="dot"></span>app <small>claude</small></span>
+        <span class="tab"><span class="dot"></span>site <small>agy</small></span>
+        <span class="tab">+</span>
+      </div>
+      <div class="row">
+        <div class="side">
+          <div class="side-h">WORKSPACES <span><b>+</b><b>⚙</b></span></div>
+          <div class="list">
+            <div class="ws"><span>app <small>· ryzen</small></span><small>+</small></div>
+            <div class="sess on"><span><span class="dot"></span>claude</span><span class="ops">⋯</span></div>
+            <div class="menu"><div>↑ subir</div><div>↓ descer</div><div>Arquivar</div></div>
+            <div class="sess"><span><span class="dot"></span>shell</span><span class="ops">⋯</span></div>
+            <div class="ws"><span>site <small>· vps</small></span><small>+</small></div>
+            <div class="sess"><span><span class="dot"></span>agy</span><span class="ops">⋯</span></div>
+            <div class="ws"><span>ml-lab <small>· ryzen</small></span><small>+</small></div>
+            <div class="empty-ws">sem sessões</div>
+            <div class="ws"><span>infra <small>· mini</small></span><small>+</small></div>
+            <div class="empty-ws">sem sessões</div>
+          </div>
+          <div class="foot">
+            <div class="arch">Arquivadas (3) ▸</div>
+            <div class="kill">Encerrar sessão: app · claude</div>
+          </div>
+        </div>
+        <div class="term"><span class="p">~/app$</span> claude
+<span class="c">&gt;</span> corrige o teste
+  de login
+
+<span class="y">●</span> Edit(src/auth.go)
+<span class="y">●</span> Bash(go test)
+  ok  0.42s
+
+<span class="c">&gt;</span> _</div>
+      </div>
+      <div class="keys"><span class="key">Esc</span><span class="key">Tab</span><span class="key">Ctrl</span><span class="key">Alt</span><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span><span class="key">|</span><span class="key">~</span></div>
+    </div>
+    <p class="cap">todas as sessões sempre visíveis; ⋯ = subir / descer / arquivar</p>
+  </div>
+
+  <div>
+    <div class="dev">
+      <div class="bar">
+        <span class="ham">☰</span>
+        <span class="tab">+</span>
+      </div>
+      <div class="row">
+        <div class="side">
+          <div class="side-h">WORKSPACES <span><b>+</b><b>⚙</b></span></div>
+          <div class="list">
+            <div class="ws"><span>app <small>· ryzen</small></span><small>+</small></div>
+            <div class="empty-ws">sem sessões</div>
+            <div class="ws"><span>site <small>· vps</small></span><small>+</small></div>
+            <div class="empty-ws">sem sessões</div>
+            <div class="ws"><span>ml-lab <small>· ryzen</small></span><small>+</small></div>
+            <div class="empty-ws">sem sessões</div>
+          </div>
+          <div class="foot">
+            <div class="arch">Arquivadas (3) ▸</div>
+          </div>
+        </div>
+        <div class="blank">
+          <div class="big">Nenhuma sessão aberta</div>
+          <div>Toque em <b>+</b> ao lado de um workspace<br>para abrir claude, agy ou shell.</div>
+        </div>
+      </div>
+      <div class="keys"><span class="key">Esc</span><span class="key">Tab</span><span class="key">Ctrl</span><span class="key">Alt</span><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span><span class="key">|</span><span class="key">~</span></div>
+    </div>
+    <p class="cap">começa vazio: nada roda até você pedir</p>
+  </div>
+</div>
+
+<div class="guess">
+  <strong>Palpites meus (corrija):</strong>
+  <ol>
+    <li>O botão vermelho embaixo encerra a sessão que está na tela agora.</li>
+    <li>Arquivar = some da lista e para de rodar, mas fica guardada em "Arquivadas" com o nome e o workspace, para reabrir depois.</li>
+    <li>Subir/descer vale para sessões e também para workspaces.</li>
+  </ol>
+</div>

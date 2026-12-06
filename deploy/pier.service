@@ -1,0 +1,17 @@
+[Unit]
+Description=Pier — terminal web dos workspaces
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=root
+# O endereço abaixo é de exemplo. O scripts/deploy-vps.ps1 põe no lugar o valor de -Listen ao publicar.
+ExecStart=/opt/pier/pier serve --listen 100.64.0.1:7681 --data /var/lib/pier --key /root/.ssh/id_ed25519
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/var/lib/pier
+
+[Install]
+WantedBy=multi-user.target

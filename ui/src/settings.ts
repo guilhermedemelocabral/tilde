@@ -1,0 +1,567 @@
+// ⚙ Configurações: Máquinas, Lançador, Tela, Chaves das máquinas e Exportar / importar (e a chave deste aparelho, quando o
+// motor tem uma), numa tela só, cada uma numa seção que abre e fecha (spec §7).
+import {
+  deleteAlias,
+  deleteHostKey,
+  exportAll,
+  getPublicKey,
+  importAll,
+  listAliases,
+  listHostKeys,
+  listLaunchers,
+  putLaunchers,
+  type ExportDoc,
+  type Launcher,
+} from "./api";
+import { aliasForm } from "./dialogs";
+import { HOSTKEYS_TITLE } from "./forms";
+import { errorText, h, type Child } from "./dom";
+import { ICON_CHEVRON, glyph } from "./icons";
+import { loadKeybarMode, saveKeybarMode, type KeybarMode } from "./keybar";
+import { openDialog, renderShortcutList } from "./layout";
+import { authorizedKeysLine } from "./pubkey";
+import { parseFontSize } from "./reconnect";
+import { clip } from "./risk";
+import { confirmDialog } from "./choices";
+import { savedFontSize } from "./terminal";
+import { showToast } from "./toast";
+
+// O que a tela principal entrega ao abrir ⚙: o armazenamento dela (a mesma Storage de main.ts, memória da
+// página quando o navegador bloqueia), o recarregar depois de um cadastro e o reaplicar da barra de teclas.
+export interface SettingsOpts {
+  storage: Storage;
+  // Cadastro mudou (máquina, lançador, chave de host, importação): recarrega a lista e os lançadores.
+  onChanged(): void;
+  // Só a barra de teclas mudou: reaplica o atributo da tela, sem pedir lista nem lançadores.
+  onKeybarMode(): void;
+  // Tamanho da letra do terminal mudou: reaplica no terminal principal e nos quadros.
+  onFontSize?(): void;
+  // Reconecta uma máquina cadastrada (derruba o pool SSH no motor e refaz os sockets abertos).
+  onReconnect?(alias: string): Promise<void> | void;
+}
+
+interface Ctx {
+  storage: Storage;
+  onChanged: () => void;
+  onKeybarMode: () => void;
+  onFontSize?: () => void;
+  onReconnect?: (alias: string) => Promise<void> | void;
+  // Ligado depois que a seção de host keys existe: Confiar no alias recarrega a lista.
+  reloadHostKeys: () => Promise<void>;
+}
+
+interface Section {
+  el: HTMLElement;
+  reload: () => Promise<void>;
+}
+
+// Uma seção que abre e fecha (spec §7): <details>, com o título no <summary>. O título segue um <h3> (a estrutura
+// do diálogo vem dos títulos) e nada clicável entra no summary, que já é o botão de abrir: o + de Máquinas desceu
+// para dentro da seção. Todas começam fechadas: ⚙ abre como um sumário de cinco linhas.
+function section(title: string, ...children: Child[]): HTMLDetailsElement {
+  const caret = glyph(ICON_CHEVRON, "cfg-caret");
+  caret.setAttribute("aria-hidden", "true");
+  return h("details", { cls: "cfg-sec" }, h("summary", { cls: "cfg-sum" }, caret, h("h3", { text: title })), h("div", { cls: "cfg-body" }, ...children));
+}
+
+// Erro numa seção: o texto e, com a seção fechada, ela abre. Dentro de um <details> fechado o aviso não aparece
+// nem é anunciado.
+function fail(err: HTMLElement, text: string): void {
+  err.textContent = text;
+  if (text !== "") err.closest("details")?.setAttribute("open", "");
+}
+
+function aliasesSection(ctx: Ctx): Section {
+  const err = h("p", { cls: "msg danger line", attrs: { role: "alert" } });
+  const list = h("ul", { cls: "cfg-list" });
+  const addBtn = h("button", { cls: "btn", text: "Adicionar máquina", attrs: { type: "button" } });
+  const slot = h("div", { cls: "cfg-slot" });
+
+  const reload = async (): Promise<void> => {
+    err.textContent = "";
+    try {
+      const aliases = await listAliases();
+      list.replaceChildren(
+        ...aliases.map((a) => {
+          const reconnect = ctx.onReconnect
+            ? h("button", {
+                cls: "btn small",
+                text: "Reconectar",
+                attrs: { type: "button", "aria-label": `Reconectar máquina ${a.name}` },
+              })
+            : null;
+          reconnect?.addEventListener("click", async () => {
+            reconnect.disabled = true;
+            reconnect.textContent = "Reconectando…";
+            try {
+              await ctx.onReconnect?.(a.name);
+            } finally {
+              reconnect.disabled = false;
+              reconnect.textContent = "Reconectar";
+            }
+          });
+          const remove = h("button", { cls: "btn small danger", text: "Remover", attrs: { type: "button", "aria-label": `Remover máquina ${a.name}` } });
+          remove.addEventListener("click", async () => {
+            const ok = await confirmDialog(`Remover a máquina ${clip(a.name, 40)}?`, "Ela sai da lista de máquinas e some do menu. Nada é apagado na própria máquina.", { danger: true, ok: "Remover máquina" });
+            if (!ok) return;
+            try {
+              await deleteAlias(a.name);
+              ctx.onChanged();
+              await reload();
+            } catch (e) {
+              fail(err, errorText(e));
+            }
+          });
+          return h(
+            "li",
+            { cls: "cfg-item" },
+            h(
+              "div",
+              { cls: "cfg-item-main" },
+              h("strong", { text: a.name }),
+              h("div", { cls: "cfg-item-sub", text: `${a.user}@${a.host}:${a.port}` }),
+            ),
+            reconnect,
+            remove,
+          );
+        }),
+      );
+      if (aliases.length === 0) list.replaceChildren(h("li", { cls: "hint", text: "Nenhuma máquina cadastrada." }));
+    } catch (e) {
+      fail(err, errorText(e));
+    }
+  };
+
+  addBtn.addEventListener("click", () => {
+    addBtn.disabled = true;
+    const form = aliasForm({
+      onSaved: () => {
+        slot.replaceChildren();
+        addBtn.disabled = false;
+        ctx.onChanged();
+        void reload();
+      },
+      onCancel: () => {
+        slot.replaceChildren();
+        addBtn.disabled = false;
+      },
+      onHostKeysChanged: () => void ctx.reloadHostKeys(),
+    });
+    slot.replaceChildren(form);
+    // Paste-first: o endereço recebe o foco, o nome vem depois.
+    form.querySelector<HTMLInputElement>('input[aria-label="Endereço"]')?.focus();
+  });
+
+  return { el: section("Máquinas", list, slot, h("div", { cls: "row-actions" }, addBtn), err), reload };
+}
+
+function launcherSection(ctx: Ctx): Section {
+  const err = h("p", { cls: "msg danger line", attrs: { role: "alert" } });
+  const okMsg = h("p", { cls: "msg line ok", attrs: { role: "status" } });
+  const rows = h("div", { cls: "lnch-rows" });
+  const addBtn = h("button", { cls: "btn", text: "Adicionar", attrs: { type: "button" } });
+  const saveBtn = h("button", { cls: "btn primary", text: "Salvar", attrs: { type: "button" } });
+
+  const clearFeedback = (): void => {
+    okMsg.textContent = "";
+  };
+
+  const addRow = (l: Launcher, beforeEl?: Element | null): void => {
+    const name = h("input", { attrs: { type: "text", "aria-label": "Nome do lançador", value: l.name, autocomplete: "off" } });
+    const cmd = h("input", { attrs: { type: "text", "aria-label": "Comando", value: l.cmd, autocomplete: "off", spellcheck: "false" } });
+    const resume = h("input", { attrs: { type: "text", "aria-label": "Retomada", value: l.resume, autocomplete: "off", spellcheck: "false" } });
+    // O nome do botão diz qual lançador ele remove (e acompanha o campo Nome enquanto se digita).
+    const delLabel = (n: string): string => `Remover lançador ${n.trim() === "" ? "novo" : n.trim()}`;
+    const del = h("button", {
+      cls: "btn small danger",
+      text: "×",
+      attrs: { type: "button", "aria-label": delLabel(l.name), title: delLabel(l.name) },
+    });
+    name.addEventListener("input", () => {
+      const lbl = delLabel(name.value);
+      del.setAttribute("aria-label", lbl);
+      del.title = lbl;
+      clearFeedback();
+    });
+    cmd.addEventListener("input", clearFeedback);
+    resume.addEventListener("input", clearFeedback);
+    const row = h(
+      "div",
+      { cls: "lnch-row" },
+      h("label", { cls: "field" }, h("span", { text: "Nome" }), name),
+      h("label", { cls: "field" }, h("span", { text: "Comando" }), cmd),
+      h("label", { cls: "field" }, h("span", { text: "Retomada" }), resume),
+      del,
+    );
+    del.addEventListener("click", () => {
+      clearFeedback();
+      const snap: Launcher = { name: name.value.trim(), cmd: cmd.value.trim(), resume: resume.value.trim() };
+      const idx = Array.from(rows.children).indexOf(row);
+      row.remove();
+      if (snap.name !== "" || snap.cmd !== "" || snap.resume !== "") {
+        showToast(`Lançador removido: ${clip(snap.name || snap.cmd, 32)}`, {
+          ms: 5000,
+          action: {
+            label: "Desfazer",
+            run: () => {
+              const ref = rows.children[idx] ?? null;
+              addRow(snap, ref);
+            },
+          },
+        });
+      }
+    });
+    if (beforeEl && beforeEl.parentElement === rows) rows.insertBefore(row, beforeEl);
+    else rows.append(row);
+  };
+
+  const collect = (): Launcher[] =>
+    Array.from(rows.querySelectorAll<HTMLElement>(".lnch-row")).map((row) => {
+      const [n, c, r] = Array.from(row.querySelectorAll<HTMLInputElement>("input"));
+      return { name: n?.value.trim() ?? "", cmd: c?.value.trim() ?? "", resume: r?.value.trim() ?? "" };
+    });
+
+  const reload = async (): Promise<void> => {
+    err.textContent = "";
+    clearFeedback();
+    try {
+      const launchers = await listLaunchers();
+      rows.replaceChildren();
+      for (const l of launchers) addRow(l);
+    } catch (e) {
+      fail(err, errorText(e));
+    }
+  };
+
+  addBtn.addEventListener("click", () => {
+    clearFeedback();
+    addRow({ name: "", cmd: "", resume: "" });
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    err.textContent = "";
+    clearFeedback();
+    saveBtn.disabled = true;
+    try {
+      const saved = await putLaunchers(collect());
+      rows.replaceChildren();
+      for (const l of saved) addRow(l);
+      okMsg.textContent = "Salvo.";
+      ctx.onChanged();
+    } catch (e) {
+      fail(err, errorText(e));
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  const actions = h("div", { cls: "row-actions" }, addBtn, saveBtn);
+  const hint = h("p", { cls: "hint", text: "Os que têm comando aparecem na barra em cima do terminal e em Nova tarefa." });
+  return { el: section("Lançador", hint, rows, actions, okMsg, err), reload };
+}
+
+function hostKeysSection(ctx: Ctx): Section {
+  const err = h("p", { cls: "msg danger line", attrs: { role: "alert" } });
+  const list = h("ul", { cls: "cfg-list" });
+
+  const reload = async (): Promise<void> => {
+    err.textContent = "";
+    try {
+      const [keys, aliases] = await Promise.all([listHostKeys(), listAliases().catch(() => [])]);
+      list.replaceChildren(
+        ...keys.map((k) => {
+          const matched = aliases
+            .filter((a) => (a.port === 22 ? k.hostPort === `${a.host}:22` || k.hostPort === a.host : k.hostPort === `${a.host}:${a.port}`))
+            .map((a) => a.name);
+          const heading = matched.length > 0 ? `${matched.join(", ")} — ${k.hostPort}` : k.hostPort;
+          const forget = h("button", { cls: "btn small danger", text: "Esquecer", attrs: { type: "button", "aria-label": `Esquecer chave de ${heading}` } });
+          forget.addEventListener("click", async () => {
+            const ok = await confirmDialog(`Esquecer a chave de ${heading}?`, "A próxima conexão com esse servidor vai pedir confiança de novo.", { danger: true, ok: "Esquecer chave" });
+            if (!ok) return;
+            try {
+              await deleteHostKey(k.hostPort);
+              ctx.onChanged();
+              await reload();
+            } catch (e) {
+              fail(err, errorText(e));
+            }
+          });
+          return h(
+            "li",
+            { cls: "cfg-item" },
+            h(
+              "div",
+              { cls: "cfg-item-main" },
+              h("strong", { text: heading }),
+              h("div", { cls: "cfg-item-sub", text: k.fingerprint }),
+            ),
+            forget,
+          );
+        }),
+      );
+      if (keys.length === 0) list.replaceChildren(h("li", { cls: "hint", text: "Nenhuma chave guardada." }));
+    } catch (e) {
+      fail(err, errorText(e));
+    }
+  };
+
+  return { el: section(HOSTKEYS_TITLE, list, err), reload };
+}
+
+// exportRow vem de fora: openSettings a esconde quando o motor tem chave própria (APK), porque
+// o download do Exportar (blob:) não funciona na WebView.
+function transferSection(ctx: Ctx, reloadAll: () => Promise<void>): { el: HTMLElement; exportRow: HTMLElement } {
+  const status = h("p", { cls: "msg line", attrs: { role: "status" } });
+  const exportBtn = h("button", { cls: "btn", text: "Exportar", attrs: { type: "button" } });
+  // .json e */*: o seletor do Android não pode esconder o arquivo por causa do tipo MIME; a
+  // tela valida o conteúdo de qualquer forma.
+  const fileInput = h("input", { attrs: { type: "file", accept: ".json,application/json,*/*", "aria-label": "Arquivo para importar" } });
+  const exportRow = h("div", { cls: "row-actions" }, exportBtn);
+
+  const setStatus = (text: string, tone: "ok" | "danger" | "") => {
+    status.textContent = text;
+    status.className = tone ? `msg line ${tone}` : "msg line";
+  };
+
+  exportBtn.addEventListener("click", async () => {
+    setStatus("", "");
+    exportBtn.disabled = true;
+    try {
+      const doc = await exportAll();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" }));
+      const a = h("a", { attrs: { href: url, download: "tilde-config.json" } });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) {
+      setStatus(errorText(e), "danger");
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (!file) return;
+    setStatus("", "");
+    let doc: ExportDoc;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        setStatus("Arquivo não é um export do Tilde.", "danger");
+        return;
+      }
+      doc = parsed as ExportDoc;
+    } catch {
+      setStatus("Arquivo não é JSON válido.", "danger");
+      return;
+    }
+    const nMach = Array.isArray(doc.aliases) ? doc.aliases.length : 0;
+    const nWs = Array.isArray(doc.workspaces) ? doc.workspaces.length : 0;
+    const nLnch = Array.isArray(doc.launchers) ? doc.launchers.length : 0;
+    const ok = await confirmDialog(
+      `Importar ${clip(file.name, 40)}?`,
+      `Mescla ${nMach} máquina(s), ${nWs} projeto(s) e ${nLnch} lançador(es). Máquinas e lançadores com o mesmo nome serão substituídos.`,
+      { ok: "Importar" },
+    );
+    if (!ok) return;
+    try {
+      await importAll(doc);
+      setStatus("Importado.", "ok");
+      ctx.onChanged();
+      await reloadAll();
+    } catch (e) {
+      setStatus(errorText(e), "danger");
+    }
+  });
+
+  const el = section(
+    "Exportar / importar",
+    exportRow,
+    h("p", { cls: "hint", text: "Importar mescla: máquinas e lançadores com o mesmo nome são substituídos; projetos que já existem são ignorados." }),
+    h("label", { cls: "field" }, h("span", { text: "Importar arquivo" }), fileInput),
+    status,
+  );
+  return { el, exportRow };
+}
+
+// Copia o texto: a API do navegador primeiro; sem ela (ou negada), seleciona um campo oculto
+// dentro de `container` (o ⚙ é showModal: o resto da página fica inerte) e usa execCommand("copy").
+// Só devolve true se o campo recebeu o foco e a cópia foi aceita.
+async function copyText(text: string, container: HTMLElement): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Sem API de área de transferência: cai no fallback abaixo.
+  }
+  const area = h("textarea", { attrs: { readonly: "", "aria-hidden": "true" } });
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.left = "0";
+  area.style.opacity = "0";
+  container.append(area);
+  try {
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const selected = document.activeElement === area;
+    const copied = document.execCommand("copy");
+    return selected && copied;
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+// Chave deste aparelho: a chave, a linha pronta para authorized_keys e os botões de copiar/compartilhar.
+function pubkeySection(key: string): HTMLElement {
+  const status = h("p", { cls: "msg line", attrs: { role: "status" } });
+  const line = authorizedKeysLine(key);
+
+  // "Copiado" aparece por 2 s no próprio botão.
+  const copyButton = (label: string, aria: string, text: string): HTMLButtonElement => {
+    const btn = h("button", { cls: "btn small", text: label, attrs: { type: "button", "aria-label": aria } });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    btn.addEventListener("click", async () => {
+      status.textContent = "";
+      status.className = "msg line";
+      const container = btn.closest("dialog") ?? document.body;
+      if (!(await copyText(text, container))) {
+        status.textContent = "Não foi possível copiar — selecione e copie manualmente.";
+        status.className = "msg line danger";
+        return;
+      }
+      // A área de transferência pode ter tirado o foco (campo oculto removido): devolve ao botão.
+      btn.focus();
+      btn.textContent = "Copiado";
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        btn.textContent = label;
+      }, 2000);
+    });
+    return btn;
+  };
+
+  const shareBtn = h("button", { cls: "btn small", text: "Compartilhar", attrs: { type: "button" } });
+  shareBtn.addEventListener("click", async () => {
+    try {
+      await navigator.share({ title: "Chave deste aparelho", text: key });
+    } catch (e) {
+      // Cancelar o compartilhamento não é erro.
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      status.textContent = "Não foi possível compartilhar.";
+      status.className = "msg line danger";
+    }
+  });
+
+  return section(
+    "Chave deste aparelho",
+    h("p", { cls: "hint", text: "Chave pública deste aparelho. Autorize-a na máquina para o Tilde entrar sem senha." }),
+    h("code", { cls: "pubkey-key", text: key }),
+    h(
+      "div",
+      { cls: "row-actions" },
+      copyButton("Copiar chave", "Copiar chave", key),
+      typeof navigator.share === "function" ? shareBtn : null,
+    ),
+    h("p", { cls: "hint", text: "Linha pronta para colar no host:" }),
+    h("code", { cls: "pubkey-key", text: line }),
+    h("div", { cls: "row-actions" }, copyButton("Copiar linha", "Copiar linha", line)),
+    status,
+  );
+}
+
+// Tela: barra de teclas, tamanho da letra do terminal e atalhos de teclado.
+function screenSection(ctx: Ctx): HTMLElement {
+  const current = loadKeybarMode(ctx.storage);
+  const options: [KeybarMode, string][] = [
+    ["auto", "Só no celular ou no tablet (padrão)"],
+    ["always", "Sempre"],
+    ["never", "Nunca"],
+  ];
+  const sel = h(
+    "select",
+    { attrs: { name: "keys" } },
+    ...options.map(([v, t]) => h("option", { attrs: { value: v, ...(v === current ? { selected: "" } : {}) }, text: t })),
+  ) as HTMLSelectElement;
+  sel.addEventListener("change", () => {
+    const v = sel.value === "always" || sel.value === "never" ? (sel.value as KeybarMode) : "auto";
+    saveKeybarMode(ctx.storage, v);
+    ctx.onKeybarMode();
+  });
+
+  const curFont = savedFontSize(ctx.storage);
+  const fontSizes = [10, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+  const fontSel = h(
+    "select",
+    { attrs: { name: "fontSize" } },
+    ...fontSizes.map((sz) =>
+      h("option", {
+        attrs: { value: String(sz), ...(sz === curFont ? { selected: "" } : {}) },
+        text: sz === 14 ? `${sz} px (padrão)` : `${sz} px`,
+      }),
+    ),
+  ) as HTMLSelectElement;
+  fontSel.addEventListener("change", () => {
+    const sz = parseFontSize(fontSel.value);
+    try {
+      ctx.storage.setItem("pier.fontSize", String(sz));
+    } catch {
+      // sem armazenamento
+    }
+    ctx.onFontSize?.();
+  });
+
+  return section(
+    "Tela",
+    h("label", { cls: "field" }, h("span", { cls: "field-label", text: "Tamanho da letra do terminal" }), fontSel),
+    h("label", { cls: "field" }, h("span", { cls: "field-label", text: "Barra de teclas (Esc, Ctrl, setas)" }), sel),
+    h("p", { cls: "hint", text: "O teclado do celular não tem Esc, Ctrl nem setas; a barra repõe essas teclas. No computador, com o teclado inteiro debaixo dos dedos, ela só come tela." }),
+    h("div", { cls: "field" }, h("span", { cls: "field-label", text: "Atalhos de teclado" }), renderShortcutList()),
+  );
+}
+
+// Abre ⚙ com as cinco seções fechadas (seis com a chave deste aparelho). Cada uma carrega os próprios dados ao abrir
+// o diálogo; um erro de carga abre a seção dele (fail).
+export function openSettings(opts: SettingsOpts): HTMLDialogElement {
+  const ctx: Ctx = { ...opts, reloadHostKeys: async () => undefined };
+  const aliases = aliasesSection(ctx);
+  const launchers = launcherSection(ctx);
+  const keys = hostKeysSection(ctx);
+  ctx.reloadHostKeys = keys.reload;
+  const reloadAll = () => Promise.all([aliases.reload(), launchers.reload(), keys.reload()]).then(() => undefined);
+  const transfer = transferSection(ctx, reloadAll);
+
+  // Lugar da seção de chave: aparece no topo só se o motor tem chave própria.
+  const pubkeySlot = h("p", { cls: "hint", text: "Carregando chave deste aparelho…" });
+  getPublicKey().then(
+    (key) => {
+      if (key) {
+        pubkeySlot.replaceWith(pubkeySection(key));
+        transfer.exportRow.style.display = "none";
+      } else {
+        pubkeySlot.remove();
+      }
+    },
+    () => pubkeySlot.remove(),
+  );
+
+  // Fechar visível: em iPad/Android não há Esc.
+  const closeBtn = h("button", { cls: "btn", text: "Fechar", attrs: { type: "button" } });
+  const content = h(
+    "div",
+    { cls: "cfg" },
+    h("div", { cls: "cfg-head" }, h("h2", { text: "Configurações" }), closeBtn),
+    h("div", { cls: "cfg-secs" }, pubkeySlot, aliases.el, launchers.el, screenSection(ctx), keys.el, transfer.el),
+  );
+  const dialog = openDialog(content);
+  dialog.classList.add("wide");
+  closeBtn.addEventListener("click", () => dialog.close());
+  void reloadAll();
+  return dialog;
+}

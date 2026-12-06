@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tilde</string>
+    <string name="starting">Iniciando…</string>
+    <string name="motor_error">O motor não respondeu.</string>
+    <string name="retry">Tentar de novo</string>
+</resources>

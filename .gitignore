@@ -1,0 +1,17 @@
+# Dependências e saídas de build
+ui/node_modules/
+ui/dist/
+motor/internal/web/dist/*
+!motor/internal/web/dist/.gitkeep
+motor/pier.exe
+motor/pier-linux
+*.apk
+/dist/
+
+# Android: build, motor embutido e arquivos locais
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/jniLibs/
+android/app/src/pessoal/assets/seed.json
+android/app/src/pessoal/assets/id_ed25519

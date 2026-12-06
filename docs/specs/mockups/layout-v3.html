@@ -1,0 +1,113 @@
+<style>
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; }
+  @media (max-width:820px){ .duo { grid-template-columns:1fr; } }
+  .cap { text-align:center; font-size:.85rem; color:var(--text-secondary); margin-top:.4rem; }
+  .dev { width:100%; aspect-ratio:0.86; background:#1b1d21; border-radius:16px; border:7px solid #2a2c31;
+         display:flex; flex-direction:column; overflow:hidden; font:11px/1.45 ui-monospace,Consolas,monospace; color:#c9ccd1; text-align:left; }
+  .bar { display:flex; gap:4px; padding:5px; background:#24262b; border-bottom:1px solid #33363c; flex-shrink:0; align-items:center; overflow:hidden; }
+  .ham { padding:3px 8px; border-radius:5px; background:#30333a; color:#e6e8eb; }
+  .tab { padding:3px 9px; border-radius:6px 6px 0 0; background:#2c2f35; color:#9aa0a8; white-space:nowrap; }
+  .tab.on { background:#16181b; color:#e6e8eb; }
+  .tab small { color:#7d838c; }
+  .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8aa58a; margin-right:4px; vertical-align:middle; }
+  .dot.off { background:#5a5f66; }
+  .row { display:flex; flex:1; min-height:0; }
+  .side { width:40%; background:#202226; border-right:1px solid #33363c; display:flex; flex-direction:column; flex-shrink:0; }
+  .side-h { display:flex; justify-content:space-between; align-items:center; padding:6px 8px; color:#7d838c; font-size:9.5px; letter-spacing:.06em; border-bottom:1px solid #33363c; }
+  .side-h b { color:#c9ccd1; font-weight:400; background:#30333a; border-radius:4px; padding:0 6px; margin-left:3px; }
+  .ws { padding:6px 8px 2px; color:#e6e8eb; }
+  .ws small { color:#7d838c; }
+  .ws.dim { color:#aab0b8; }
+  .sess { padding:3px 8px 3px 22px; color:#aab0b8; display:flex; justify-content:space-between; }
+  .sess.on { background:#2f343c; color:#e6e8eb; }
+  .sess small { color:#6b717a; }
+  .new { padding:4px 8px 6px 22px; display:flex; gap:4px; flex-wrap:wrap; }
+  .chip { padding:1px 7px; border-radius:4px; border:1px dashed #4a4e56; color:#9aa0a8; font-size:10px; }
+  .term { flex:1; padding:8px 10px; overflow:hidden; white-space:pre; background:#16181b; }
+  .keys { display:flex; gap:3px; padding:5px; background:#24262b; border-top:1px solid #33363c; flex-shrink:0; }
+  .key { flex:1; text-align:center; padding:4px 0; background:#30333a; border-radius:4px; font-size:10px; }
+  .p { color:#9fbfa1; } .y { color:#d8c08e; } .c { color:#6b717a; }
+  .guess { margin-top:1.5rem; padding:.9rem 1.1rem; background:var(--bg-secondary); border:1px solid var(--border); border-radius:10px; font-size:.88rem; }
+  .guess ol { margin:.4rem 0 0 1.2rem; color:var(--text-secondary); }
+  .guess li { margin-bottom:.25rem; }
+</style>
+
+<h2>Um terminal por vez, abas de navegador, menu retrátil</h2>
+<p class="subtitle">Esquerda: menu aberto. Direita: menu recolhido, terminal na tela toda.</p>
+
+<div class="duo">
+  <div>
+    <div class="dev">
+      <div class="bar">
+        <span class="ham">☰</span>
+        <span class="tab on"><span class="dot"></span>app <small>claude</small></span>
+        <span class="tab">app <small>shell</small></span>
+        <span class="tab"><span class="dot"></span>site <small>agy</small></span>
+        <span class="tab">+</span>
+      </div>
+      <div class="row">
+        <div class="side">
+          <div class="side-h">WORKSPACES <span><b>+</b><b>⚙</b></span></div>
+          <div class="ws">▾ app <small>· ryzen</small></div>
+          <div class="sess on"><span><span class="dot"></span>claude</span><small>2 h</small></div>
+          <div class="sess"><span><span class="dot off"></span>shell</span><small>10 min</small></div>
+          <div class="new"><span class="chip">+ claude</span><span class="chip">+ agy</span><span class="chip">+ shell</span></div>
+          <div class="ws dim">▸ ml-lab <small>· ryzen</small></div>
+          <div class="ws dim">▸ site <small>· vps · 1 sessão</small></div>
+          <div class="ws dim">▸ loja <small>· vps</small></div>
+          <div class="ws dim">▸ infra <small>· mini</small></div>
+        </div>
+        <div class="term"><span class="p">~/app$</span> claude
+<span class="c">&gt;</span> corrige o teste
+  de login
+
+<span class="y">●</span> Read(src/auth.go)
+<span class="y">●</span> Edit(src/auth.go)
+    +4 -1
+<span class="y">●</span> Bash(go test)
+  ok  0.42s
+
+<span class="c">&gt;</span> _</div>
+      </div>
+      <div class="keys"><span class="key">Esc</span><span class="key">Tab</span><span class="key">Ctrl</span><span class="key">Alt</span><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span><span class="key">|</span><span class="key">~</span></div>
+    </div>
+    <p class="cap">menu aberto: workspace → sessões</p>
+  </div>
+
+  <div>
+    <div class="dev">
+      <div class="bar">
+        <span class="ham">☰</span>
+        <span class="tab on"><span class="dot"></span>app <small>claude</small></span>
+        <span class="tab">app <small>shell</small></span>
+        <span class="tab"><span class="dot"></span>site <small>agy</small></span>
+        <span class="tab">+</span>
+      </div>
+      <div class="term"><span class="p">usuario@maquina:~/app$</span> claude
+
+<span class="c">&gt;</span> corrige o teste de login
+
+<span class="y">●</span> Read(src/auth.go)
+<span class="y">●</span> Edit(src/auth.go)  +4 -1
+<span class="y">●</span> Bash(go test ./...)
+  ok   app/auth   0.42s
+
+  Pronto. O teste de login passa agora.
+  Mudei a checagem de token vazio em
+  src/auth.go:2.
+
+<span class="c">&gt;</span> _</div>
+      <div class="keys"><span class="key">Esc</span><span class="key">Tab</span><span class="key">Ctrl</span><span class="key">Alt</span><span class="key">↑</span><span class="key">↓</span><span class="key">←</span><span class="key">→</span><span class="key">|</span><span class="key">~</span></div>
+    </div>
+    <p class="cap">menu recolhido: terminal na tela toda</p>
+  </div>
+</div>
+
+<div class="guess">
+  <strong>Palpites meus (corrija):</strong>
+  <ol>
+    <li>Cada aba do topo é uma <em>sessão</em> (workspace + comando), não um workspace inteiro.</li>
+    <li>Sessão com ponto verde = ainda rodando no servidor, mesmo com a aba fechada. Fechar a aba não mata a sessão; matar é ação separada no menu.</li>
+    <li>Editar arquivo: abre como mais uma aba (editor), só quando você pedir. Fora isso, nada de árvore de pastas.</li>
+  </ol>
+</div>
