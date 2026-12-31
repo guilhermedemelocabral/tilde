@@ -4,7 +4,7 @@
 // (role=listbox); o foco, o tabindex que anda e as teclas estão em menu-nav.ts.
 // Repintura por linha (morph.ts): a lista nova é montada fora do documento e comparada com a da tela; só as
 // linhas cuja assinatura mudou (o HTML que elas têm, ou seja, só o que se vê) são trocadas.
-import { sessionAction, type Session, type Machine, type WorkspaceView } from "./api";
+import { sessionAction, type ExternalTmux, type Session, type Machine, type WorkspaceView } from "./api";
 import { errorText, h } from "./dom";
 import { machineIssue } from "./forms";
 import { clip } from "./risk";
@@ -20,6 +20,7 @@ import {
   countWaiting,
   cutList,
   emptyNote,
+  matches,
   normalize,
   projectList,
   recentList,
@@ -35,7 +36,7 @@ import {
 } from "./menu-model";
 import { confirmDialog } from "./choices";
 import { newTerminal, openInterruptedDialog, openMachineMenu, openSessionMenu, openStartTaskMenu, openWorkspaceMenu, type Actions } from "./session-dialogs";
-import type { Tab } from "./state";
+import { isExternalTab, externalAlias, makeExternalTab, type Tab } from "./state";
 import { buildTree, folderKey, loadCollapsed, machineKey, saveCollapsed, setCollapsed, taskHint, type TreeMachine } from "./tree";
 import { isReordering } from "./tree-drag";
 import { archivedCount, asIconState, sessionTitle } from "./view";
@@ -350,11 +351,66 @@ function machineParts(ctx: Ctx, views: WorkspaceView[]): HTMLElement[] {
   for (const m of ctx.tree) {
     const projs = projects.filter((p) => p.machine === m.alias);
     const ls = loose.filter((t) => t.machine === m.alias);
-    if (searching && projs.length === 0 && ls.length === 0) continue;
-    parts.push(machineBlock(ctx, m, projs, ls));
+    const ext = externalFor(ctx, m.alias);
+    if (searching && projs.length === 0 && ls.length === 0 && ext.length === 0) continue;
+    parts.push(machineBlock(ctx, m, projs, ls, ext));
   }
   if (parts.length === 0) parts.push(note(emptyNote("machine", ctx.list, ctx.q), 1, "note:none"));
   return parts;
+}
+
+function externalFor(ctx: Ctx, alias: string): ExternalTmux[] {
+  const m = ctx.machines.find((x) => x.alias === alias);
+  if (!m?.external || m.external.length === 0) return [];
+  if (!searching) return m.external;
+  return m.external.filter((e) => matches(ctx.q, e.name, e.command, e.path, alias));
+}
+
+function externalGroup(ctx: Ctx, alias: string, list: ExternalTmux[]): HTMLElement {
+  const items = list.map((ext) => {
+    const tab = makeExternalTab(alias, ext.name);
+    const current = ctx.active !== null && isExternalTab(ctx.active) && externalAlias(ctx.active) === alias && ctx.active.sid === ext.name;
+    const sub = [ext.command, ext.path ? ext.path.split("/").filter(Boolean).pop() ?? ext.path : ""].filter(Boolean).join(" · ");
+    const name = [ext.name, "tmux externo", sub].filter(Boolean).join(", ");
+    return h(
+      "li",
+      { cls: "ses-item", attrs: { role: "none" } },
+      h(
+        "div",
+        {
+          cls: current ? "ses-row ext-row current" : "ses-row ext-row",
+          attrs: {
+            ...rowAttrs(`ext:${alias}/${ext.name}`, 2, { "aria-label": name }),
+            ...(current ? { "aria-current": "true" } : {}),
+          },
+        },
+        h(
+          "div",
+          {
+            cls: "ses-main",
+            attrs: { title: [ext.name, ext.command, ext.path].filter(Boolean).join(" · ") },
+            on: { click: () => liveActions.openSession(tab, true) },
+          },
+          stateIcon("shell"),
+          h(
+            "span",
+            { cls: "ses-text" },
+            h("span", { cls: "ses-name" }, h("span", { cls: "ses-title", text: ext.name })),
+            sub !== "" ? h("span", { cls: "ses-meta", text: sub }) : null,
+          ),
+        ),
+      ),
+    );
+  });
+  return asBox(
+    h(
+      "div",
+      { cls: "tree-ext", attrs: { role: "group", "aria-label": `tmux externo em ${alias}` } },
+      h("div", { cls: "loose-label ext-label", text: `tmux (${list.length})`, attrs: { "aria-hidden": "true" } }),
+      h("ul", { cls: "ses-list", attrs: { role: "none" } }, ...items),
+    ),
+    `me:${alias}`,
+  );
 }
 
 // Tarefas da ~, uma lista por pasta: o arrasto de tarefa só reordena dentro da mesma pasta.
@@ -419,7 +475,7 @@ function folderMenu(wsId: string): void {
 
 // Uma máquina (Por máquina): ▾/▸ e nome, o número de tarefas esperando você quando fechada, + (adicionar
 // projeto nela), ⋯ e ⠿; aberta, o erro, os projetos e as tarefas da ~.
-function machineBlock(ctx: Ctx, m: TreeMachine, projs: ProjectGroup[], loose: TaskItem[]): HTMLElement {
+function machineBlock(ctx: Ctx, m: TreeMachine, projs: ProjectGroup[], loose: TaskItem[], ext: ExternalTmux[]): HTMLElement {
   const key = machineKey(m.alias);
   const open = isOpen(key);
   // Posição na lista de máquinas (-1: máquina que só existe pelas pastas; não tem como mover).
@@ -485,7 +541,7 @@ function machineBlock(ctx: Ctx, m: TreeMachine, projs: ProjectGroup[], loose: Ta
         for (const p of projs) folderNodes.push(projectBlock(ctx, p, false, m.error, 2));
       }
       parts.push(asBox(h("div", { cls: "tree-folders" }, ...folderNodes), `mf:${m.alias}`));
-    } else if (!m.error && loose.length === 0 && !searching) parts.push(note("sem projetos", 2, `note:np:${m.alias}`, "ws-empty"));
+    } else if (!m.error && loose.length === 0 && ext.length === 0 && !searching) parts.push(note("sem projetos", 2, `note:np:${m.alias}`, "ws-empty"));
     if (loose.length > 0 && !m.error) {
       parts.push(
         asBox(
@@ -498,6 +554,9 @@ function machineBlock(ctx: Ctx, m: TreeMachine, projs: ProjectGroup[], loose: Ta
           `ml:${m.alias}`,
         ),
       );
+    }
+    if (ext.length > 0 && !m.error) {
+      parts.push(externalGroup(ctx, m.alias, ext));
     }
     body = asBox(h("div", { cls: "tree-body", attrs: { role: "group", id: groupId(`m:${m.alias}`) } }, ...parts), `mb:${m.alias}`);
   }

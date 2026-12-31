@@ -443,3 +443,87 @@ func TestAttachResizeIgnoresAboveMaxDim(t *testing.T) {
 		t.Fatal("resize válido não chegou")
 	}
 }
+
+func TestAttachExternalBadNameAndDims(t *testing.T) {
+	e := newEnv(t)
+	wantError(t, e.call("GET", "/api/aliases/ryzen/tmux/pier-abc/attach?cols=80&rows=24", ""), 400, "invalid")
+	wantError(t, e.call("GET", "/api/aliases/ryzen/tmux/-flag/attach?cols=80&rows=24", ""), 400, "invalid")
+	wantError(t, e.call("GET", "/api/aliases/ryzen/tmux/dev/attach?cols=0&rows=24", ""), 400, "invalid")
+}
+
+func TestAttachExternalUnknownAliasIs404(t *testing.T) {
+	e := newEnv(t)
+	e.sess.attachExtErr = sessions.ErrNotFound
+	wantError(t, e.call("GET", "/api/aliases/naoexiste/tmux/dev/attach?cols=80&rows=24", ""), 404, "not_found")
+}
+
+func TestAttachExternalMaxAttaches(t *testing.T) {
+	e := newEnv(t)
+	stream1 := newFakeStream()
+	defer stream1.Close()
+	attached := 0
+	e.h = New(Deps{
+		Store:       e.st,
+		Sessions:    e.sess,
+		MaxAttaches: 1,
+		Attach: func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error) {
+			attached++
+			if attached == 1 {
+				return stream1, nil
+			}
+			return newFakeStream(), nil
+		},
+	})
+	srv := httptest.NewServer(e.h)
+	t.Cleanup(srv.Close)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/aliases/ryzen/tmux/dev/attach"
+
+	c1, _, err := dialAttach(t, url, e.tok)
+	if err != nil {
+		t.Fatalf("1ª conexão falhou: %v", err)
+	}
+	defer c1.CloseNow()
+	_, resp, err := dialAttach(t, url, e.tok)
+	if err == nil {
+		t.Fatal("2ª conexão simultânea deveria ter sido recusada")
+	}
+	if resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("2ª conexão status = %v, quer 503", resp)
+	}
+}
+
+func TestAttachExternalEndToEnd(t *testing.T) {
+	st := newFakeStream()
+	defer st.Close()
+	var gotAlias, gotCmd string
+	e := newEnv(t)
+	e.h = New(Deps{
+		Store:    e.st,
+		Sessions: e.sess,
+		Attach: func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error) {
+			gotAlias, gotCmd = alias, cmd
+			return st, nil
+		},
+	})
+	srv := httptest.NewServer(e.h)
+	t.Cleanup(srv.Close)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/aliases/ryzen/tmux/work_1/attach"
+
+	c, _, err := dialAttach(t, url, e.tok)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer c.CloseNow()
+
+	st.play([]byte("oi-ext"), 0, nil)
+	typ, data := readMsg(t, c)
+	if typ != websocket.MessageBinary || string(data) != "oi-ext" {
+		t.Fatalf("mensagem = (%v, %q), quer binário \"oi-ext\"", typ, data)
+	}
+	if gotAlias != "ryzen" || gotCmd != `exec tmux -u attach-session -t '=work_1'` {
+		t.Fatalf("Attach recebeu (%q, %q)", gotAlias, gotCmd)
+	}
+	if e.sess.attachExtAlias != "ryzen" || e.sess.attachExtName != "work_1" {
+		t.Fatalf("Sessions.AttachExternal recebeu (%q, %q)", e.sess.attachExtAlias, e.sess.attachExtName)
+	}
+}

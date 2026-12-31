@@ -105,10 +105,27 @@ export interface WorkspaceView {
   error: string;
 }
 
+export interface ExternalTmux {
+  name: string;
+  activity: string;
+  windows: number;
+  command: string;
+  path: string;
+}
+
+export interface SSHConfigHost {
+  name: string;
+  user: string;
+  host: string;
+  port: number;
+  exists: boolean;
+}
+
 // Uma máquina (alias) com o erro da última tentativa de falar com ela ("" = ok).
 export interface Machine {
   alias: string;
   error: string;
+  external?: ExternalTmux[];
 }
 
 // Resposta de GET /api/sessions: as máquinas (inclusive as sem pasta) e as pastas com suas sessões.
@@ -292,6 +309,11 @@ export async function listAliases(): Promise<Alias[]> {
   return (await call<{ aliases: Alias[] }>("GET", "/api/aliases")).aliases;
 }
 
+export async function listSSHConfig(): Promise<SSHConfigHost[]> {
+  const r = await call<{ hosts?: SSHConfigHost[] }>("GET", "/api/ssh-config");
+  return r.hosts ?? [];
+}
+
 export function createAlias(name: string, spec: AliasSpec): Promise<Alias> {
   return call("POST", "/api/aliases", { name, ...spec });
 }
@@ -439,7 +461,11 @@ export async function uploadImage(wsId: string, image: Blob): Promise<string> {
 // Anexo WebSocket: URL sem a query (cols/rows), sem abrir a conexão aqui.
 export function attachUrl(wsId: string, sid: string): string {
   const proto = globalThis.location?.protocol === "https:" ? "wss:" : "ws:";
-  return `${proto}//${globalThis.location?.host ?? "127.0.0.1:7681"}/api/workspaces/${seg(wsId)}/sessions/${seg(sid)}/attach`;
+  const host = globalThis.location?.host ?? "127.0.0.1:7681";
+  if (wsId.startsWith("ext:")) {
+    return `${proto}//${host}/api/aliases/${seg(wsId.slice(4))}/tmux/${seg(sid)}/attach`;
+  }
+  return `${proto}//${host}/api/workspaces/${seg(wsId)}/sessions/${seg(sid)}/attach`;
 }
 
 // Subprotocolos do anexo: ["pier", token]. Sem token devolve null: não se abre o socket

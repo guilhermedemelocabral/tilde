@@ -823,6 +823,15 @@ textarea:focus-visible {
   background: var(--term-bg);
 }
 
+.term-slot {
+  position: absolute;
+  inset: 0;
+}
+
+.term-slot[hidden] {
+  display: none;
+}
+
 .term-screen .xterm {
   height: 100%;
   box-sizing: border-box;
@@ -951,6 +960,10 @@ textarea:focus-visible {
   display: none;
 }
 
+.menu-close-btn {
+  display: none;
+}
+
 @media (width < 600px) {
   .sidebar {
     position: absolute;
@@ -968,7 +981,22 @@ textarea:focus-visible {
   }
 
   #ws-add-btn {
+    display: none;
+  }
+
+  .menu-close-btn {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: var(--text-md);
+    line-height: 1;
+  }
+
+  #menu-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .sidebar:not(.closed) + .backdrop {
@@ -2706,7 +2734,11 @@ kbd {
 }
 
 .wall-ic i {
-  background: var(--dim);
+  background: var(--muted);
+}
+
+.wall-preset[aria-pressed="true"] .wall-ic i {
+  background: var(--accent);
 }
 
 /* Número de quadros ao lado da miniatura (automáticos) e o texto do Destaque. */
@@ -3233,4 +3265,138 @@ kbd {
   .app-dialog.sheet {
     animation: none;
   }
+}
+
+/* Quick Switcher (Ctrl+Shift+K / Alt+K). */
+.qs-scroll {
+  max-height: min(68vh, 520px);
+}
+
+.qs-opt {
+  min-height: var(--hit);
+  padding-block: var(--space-2);
+}
+
+.qs-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+.qs-open {
+  flex: none;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* Sobre --tab-on (#3d4149), --dim cai para 3,6:1; usar --text garante >= 4,5:1 (WCAG AA). */
+.nt:has(input:focus) .nt-opt.active .qs-sub {
+  color: var(--text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nt-opt.active .qs-sub {
+    color: var(--text);
+  }
+}
+
+.qs-foot {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.qs-hint {
+  color: var(--dim);
+  font-size: var(--text-xs);
+}
+
+/* Placeholder discreto dentro do quadro do Mural até o primeiro byte do PTY chegar. */
+.tile-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  pointer-events: none;
+  background: var(--term-bg);
+}
+
+.tile-loading[hidden] {
+  display: none;
+}
+
+/* Importação de hosts do ~/.ssh/config em ⚙ › Máquinas. */
+.ssh-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+}
+
+.ssh-import-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: min(40vh, 260px);
+  overflow-y: auto;
+}
+
+.ssh-import-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+  background: var(--side);
+  cursor: pointer;
+}
+
+.ssh-import-row.exists {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.ssh-import-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.ssh-import-badge {
+  color: var(--dim);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+/* Grupo discreto de sessões tmux externas sob a máquina. */
+.tree-ext {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  padding-left: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.ext-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.ext-row {
+  grid-template-columns: minmax(0, 1fr);
 }

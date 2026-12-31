@@ -22,6 +22,7 @@ import (
 	"pier/internal/images"
 	"pier/internal/registry"
 	"pier/internal/sessions"
+	"pier/internal/sshcfg"
 	"pier/internal/sshx"
 	"pier/internal/store"
 	"pier/internal/tmux"
@@ -156,6 +157,9 @@ func serve(args []string) error {
 		},
 		SaveImage: func(ctx context.Context, alias string, data []byte) (string, error) {
 			return images.Save(ctx, pool, alias, data, time.Now(), store.NewID())
+		},
+		ReadSSHConfig: func() ([]sshcfg.Entry, error) {
+			return sshcfg.ReadFile(filepath.Join(h, ".ssh", "config"))
 		},
 		Attach:      pool.Attach,
 		Forget:      pool.Forget,

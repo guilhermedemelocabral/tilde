@@ -25,6 +25,7 @@ export interface Layout {
   wsList: HTMLElement; // #ws-list, lista de projetos e tarefas
   sideFoot: HTMLElement; // #side-foot, arquivadas e encerrar a aba ativa
   sidebarAddButton: HTMLButtonElement; // #ws-add-btn, + do cabeçalho do menu (Nova tarefa)
+  menuCloseButton: HTMLButtonElement; // #menu-close-btn, × para fechar a gaveta em telas estreitas
   addProjectButton: HTMLButtonElement; // #add-project-btn, "Adicionar projeto…" no rodapé
   settingsButton: HTMLButtonElement; // #settings-btn, engrenagem do rodapé
   resizeHandle: HTMLElement; // #menu-resize, alça da largura na borda direita do menu
@@ -48,7 +49,7 @@ export function mountLayout(root: HTMLElement): Layout {
         <h1 class="sr-only">Tilde</h1>
         <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu" title="Menu" aria-expanded="true" aria-controls="sidebar">☰<span class="wait-badge menu-badge" id="menu-badge" aria-hidden="true" hidden></span></button>
         <div class="tabs" id="tab-strip"></div>
-        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N)">+</button>
+        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N / Ctrl+Shift+K)">+</button>
       </header>
       <div class="body">
         <aside class="sidebar" id="sidebar" aria-label="Tarefas">
@@ -58,6 +59,7 @@ export function mountLayout(root: HTMLElement): Layout {
               <button type="button" class="head-btn" id="menu-search-btn" aria-label="Buscar" title="Buscar (Alt+/)" aria-expanded="false" aria-controls="menu-search-row">${ICON_SEARCH}</button>
               <button type="button" class="head-btn" id="menu-mode-btn" aria-label="Modo do menu" title="Modo do menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-modes">${ICON_GROUP}</button>
               <button type="button" class="head-btn" id="ws-add-btn" aria-label="Nova tarefa" title="Nova tarefa">${ICON_PLUS}</button>
+              <button type="button" class="head-btn menu-close-btn" id="menu-close-btn" aria-label="Fechar menu" title="Fechar menu">×</button>
             </span>
             <div class="mode-pop" id="menu-modes" role="menu" aria-label="Modo do menu" hidden></div>
           </div>
@@ -122,6 +124,7 @@ export function mountLayout(root: HTMLElement): Layout {
     wsList: q(`#${LIST_ID}`),
     sideFoot: q("#side-foot"),
     sidebarAddButton: q<HTMLButtonElement>("#ws-add-btn"),
+    menuCloseButton: q<HTMLButtonElement>("#menu-close-btn"),
     addProjectButton: q<HTMLButtonElement>("#add-project-btn"),
     settingsButton: q<HTMLButtonElement>("#settings-btn"),
     resizeHandle: q("#menu-resize"),
@@ -151,6 +154,8 @@ export function renderState(
   l.menuButton.setAttribute("aria-expanded", String(s.sidebarOpen));
   l.main.inert = narrowDrawer;
   l.keybar.inert = narrowDrawer;
+  l.tabStrip.inert = narrowDrawer;
+  l.newSessionButton.inert = narrowDrawer;
   l.emptyState.hidden = s.tabs.length > 0 || wallShown || empty === null;
   if (empty === null) return;
   if (l.emptyTitle.textContent !== empty.title) l.emptyTitle.textContent = empty.title;
@@ -442,9 +447,15 @@ export function tokenPrompt(onSubmit: (token: string) => Promise<void>): TokenPr
 }
 
 const SHORTCUTS: [string[], string][] = [
+  [["Alt+K", "Ctrl+Shift+K"], "Troca rápida (tarefas, tmux, projetos e ações)"],
+  [["Alt+1..9"], "Ir para aba 1 a 9"],
+  [["Alt+[", "Alt+]"], "Aba anterior / próxima"],
   [["Alt+N"], "Nova tarefa"],
-  [["Alt+/"], "Buscar no menu lateral"],
-  [["Alt+M"], "Alternar Mural"],
+  [["Alt+T"], "Novo terminal nesta pasta"],
+  [["Alt+W"], "Fechar aba ativa"],
+  [["Alt+U"], "Próxima tarefa esperando você"],
+  [["Alt+/", ], "Buscar no menu lateral"],
+  [["Alt+M", "Alt+0"], "Alternar Mural"],
   [["?"], "Folha de atalhos (fora do terminal)"],
   [["Ctrl+Shift+M"], "Sair do terminal para o menu"],
   [["Ctrl+=", "Ctrl+-"], "Aumentar / diminuir letra do terminal"],

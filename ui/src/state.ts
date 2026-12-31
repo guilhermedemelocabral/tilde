@@ -120,6 +120,27 @@ export function pruneTabs(s: UIState, alive: Set<string>, keepWorkspaces: Set<st
   return { ...s, tabs, active: fallback };
 }
 
+export const EXT_PREFIX = "ext:";
+
+export function isExternalTab(t: Tab): boolean {
+  return t.wsId.startsWith(EXT_PREFIX);
+}
+
+export function externalAlias(t: Tab): string {
+  return t.wsId.slice(EXT_PREFIX.length);
+}
+
+export function makeExternalTab(alias: string, name: string): Tab {
+  return { wsId: EXT_PREFIX + alias, sid: name };
+}
+
+// Forma mínima de Machine que a poda das abas externas precisa.
+export interface MachineLike {
+  alias: string;
+  error: string;
+  external?: { name: string }[];
+}
+
 // Forma mínima de WorkspaceView que a poda precisa.
 export interface ViewLike {
   workspace: { id: string };
@@ -150,8 +171,18 @@ export function keepsTab(t: Tab, alive: Set<string>, keepWorkspaces: Set<string>
 }
 
 // Poda as abas com base na lista de sessões. Máquina com erro mantém as abas dela.
-export function pruneFromViews(s: UIState, views: ViewLike[]): UIState {
+// Abas externas (ext:<alias>) são preservadas enquanto a máquina existir em `machines` e estiver
+// offline (error !== "") ou listar a sessão em `external`.
+export function pruneFromViews(s: UIState, views: ViewLike[], machines: MachineLike[] = []): UIState {
   const { alive, keep } = pruneSets(views);
+  for (const t of s.tabs) {
+    if (!isExternalTab(t)) continue;
+    const m = machines.find((x) => x.alias === externalAlias(t));
+    if (!m) continue;
+    if (m.error !== "" || m.external?.some((e) => e.name === t.sid)) {
+      alive.add(`${t.wsId}/${t.sid}`);
+    }
+  }
   return pruneTabs(s, alive, keep);
 }
 

@@ -14,7 +14,7 @@ import { CELL_RATIO_MIN, ConnectQueue, FIT_MAX_ROWS, FIT_RATIO_MIN, WALL_CONNECT
 import { FONT_FAMILY } from "./terminal";
 import { createTileTerm, type TileTerm } from "./wall-tile";
 import { structureKey, termKeysWanted } from "./wall-rebuild";
-import { ZOOM_HINT } from "./term-keys";
+import { ZOOM_HINT, type AppShortcut } from "./term-keys";
 import { blockUntil, blocksPointer, escLeavesZoom } from "./wall-input";
 import { onDemand } from "./lazy";
 import { confirmDialog } from "./choices";
@@ -30,6 +30,7 @@ export interface WallOpts {
   onMenu(v: WorkspaceView, s: Session): void; // ⋯ do quadro: o mesmo menu da tarefa (encerrar, arquivar…)
   onPickEmpty?(tile: number): void; // clique ou Enter num quadro vazio: escolher ou criar tarefa nele
   onReconnect?(alias: string): void; // "Reconectar" num quadro cuja máquina está sem conexão
+  onShortcut?(sc: AppShortcut): void; // atalho global pressionado com foco dentro de um quadro
   refresh(): void; // sessão acabou num quadro
 }
 
@@ -421,10 +422,21 @@ export function createWall(opts: WallOpts): WallCtl {
     repaint(r.moved);
   }
 
-  // O × do quadro: a tarefa que está nele sai do Mural (de onde estiver no motor).
+  // O × do quadro: a tarefa que está nele sai do Mural (de onde estiver no motor), com Desfazer por 5 s.
   function clearAt(i: number): void {
     const t = i < slots.length ? slots[i] : null;
-    if (t !== null && change({ kind: "take", tab: t })) opts.onChange();
+    if (t === null || !change({ kind: "take", tab: t })) return;
+    opts.onChange();
+    const info = tabInfo(lastViews, t);
+    showToast(`Removida do Mural: ${info.title}`, {
+      ms: 5000,
+      action: {
+        label: "Desfazer",
+        run: () => {
+          if (change({ kind: "put", tab: t, tile: i, over: null })) opts.onChange();
+        },
+      },
+    });
   }
 
   function choose(id: string): void {
@@ -949,7 +961,7 @@ export function createWall(opts: WallOpts): WallCtl {
       liveKeys.push(key);
       let term = terms.get(key);
       if (!term) {
-        term = createTileTerm({ tab, queue, storage: opts.storage, onGone: () => opts.refresh() });
+        term = createTileTerm({ tab, queue, storage: opts.storage, onGone: () => opts.refresh(), onShortcut: opts.onShortcut });
         terms.set(key, term);
       }
       term.setLabel(d.title);

@@ -226,4 +226,24 @@ describe("createPoller: recuo depois de erro", () => {
     expect(n).toBe(3);
     p.stop();
   });
+
+  test("intervalMs pode ser uma função dinâmica (ex.: 15s com 0 máquinas, 2s com >=1)", async () => {
+    const doc = fakeDoc();
+    let interval = 15_000;
+    const load = vi.fn(async () => {});
+    const p = createPoller(load, { intervalMs: () => interval, doc });
+    p.start();
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(load).toHaveBeenCalledTimes(2);
+    interval = 2000;
+    p.now();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).toHaveBeenCalledTimes(4);
+    p.stop();
+  });
 });

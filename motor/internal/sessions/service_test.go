@@ -1000,10 +1000,10 @@ func TestMigrationTwoMachinesOneHung(t *testing.T) {
 	}
 }
 
-// splitSnapshot lê as quatro seções: painéis, registro, checksums e títulos.
+// splitSnapshot lê as cinco seções: painéis, registro, checksums, títulos e externas.
 func TestSplitSnapshotReadsFourSections(t *testing.T) {
-	out := []byte("pier-a1|1793557513|80|24|claude\n\n--PIER--\n{\"version\":1,\"sessions\":[]}\n\n--PIER-HASH--\npier-a1 42 7\n\n--PIER-TITLE--\npier-a1 ryzen ryzen ✳ Corrige login\n")
-	list, reg, hash, titles, err := splitSnapshot(out)
+	out := []byte("pier-a1|1793557513|80|24|claude\n\n--PIER--\n{\"version\":1,\"sessions\":[]}\n\n--PIER-HASH--\npier-a1 42 7\n\n--PIER-TITLE--\npier-a1 ryzen ryzen ✳ Corrige login\n\n--PIER-EXT--\ndev|1793557513|2|zsh|/home/u/app\n")
+	list, reg, hash, titles, ext, err := splitSnapshot(out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1020,16 +1020,103 @@ func TestSplitSnapshotReadsFourSections(t *testing.T) {
 	if got := tmux.ParseTitles(titles)["pier-a1"]; got.Title != "✳ Corrige login" || got.Host != "ryzen" {
 		t.Fatalf("título = %+v", got)
 	}
+	if got := tmux.ParseExternalList(ext); len(got) != 1 || got[0].Name != "dev" || got[0].Path != "/home/u/app" {
+		t.Fatalf("externas = %+v", got)
+	}
 }
 
-// Saída sem a seção de títulos (formato anterior) continua válida; só não traz títulos.
+// Saída sem as seções de títulos e externas (formato anterior) continua válida.
 func TestSplitSnapshotTitleSectionIsOptional(t *testing.T) {
-	_, _, hash, titles, err := splitSnapshot([]byte("\n--PIER--\n{}\n\n--PIER-HASH--\npier-a1 42 7\n"))
+	_, _, hash, titles, ext, err := splitSnapshot([]byte("\n--PIER--\n{}\n\n--PIER-HASH--\npier-a1 42 7\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parseContent(hash)["pier-a1"] != "42 7" || len(titles) != 0 {
-		t.Fatalf("hash = %q, títulos = %q", hash, titles)
+	if parseContent(hash)["pier-a1"] != "42 7" || len(titles) != 0 || len(ext) != 0 {
+		t.Fatalf("hash = %q, títulos = %q, ext = %q", hash, titles, ext)
+	}
+	// Também com títulos e sem externas.
+	_, _, hash, titles, ext, err = splitSnapshot([]byte("\n--PIER--\n{}\n\n--PIER-HASH--\npier-a1 42 7\n\n--PIER-TITLE--\npier-a1 h h tit\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parseContent(hash)["pier-a1"] != "42 7" || tmux.ParseTitles(titles)["pier-a1"].Title != "tit" || len(ext) != 0 {
+		t.Fatalf("hash = %q, títulos = %q, ext = %q", hash, titles, ext)
+	}
+}
+
+// splitSnapshot usa a última ocorrência de --PIER-EXT-- para impedir spoofing via título.
+func TestSplitSnapshotUsesLastExtMarker(t *testing.T) {
+	out := []byte("\n--PIER--\n{}\n\n--PIER-HASH--\npier-a1 1 1\n\n--PIER-TITLE--\npier-a1 h h titulo\n--PIER-EXT--\nfake|1793557513|1|bash|/tmp\n\n--PIER-EXT--\nreal|1793557513|2|zsh|/home/u\n")
+	_, _, _, _, ext, err := splitSnapshot(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := tmux.ParseExternalList(ext)
+	if len(got) != 1 || got[0].Name != "real" {
+		t.Fatalf("externas = %+v, quer apenas real", got)
+	}
+	// Também sem seção de títulos.
+	out2 := []byte("\n--PIER--\n{}\n\n--PIER-HASH--\npier-a1 1 1\n--PIER-EXT--\nfake|1793557513|1|bash|/tmp\n\n--PIER-EXT--\nreal|1793557513|2|zsh|/home/u\n")
+	_, _, _, _, ext2, err := splitSnapshot(out2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got2 := tmux.ParseExternalList(ext2)
+	if len(got2) != 1 || got2[0].Name != "real" {
+		t.Fatalf("externas sem título = %+v, quer apenas real", got2)
+	}
+}
+
+func TestListIncludesExternalSessionsAndClone(t *testing.T) {
+	fx := newFixture(t)
+	fx.fake.with(ryzen, func(m *fakeMachine) {
+		m.external = []tmux.ExternalSession{
+			{Name: "work", Activity: time.Unix(1793557513, 0).UTC(), Windows: 2, Command: "vim", Path: "/srv/web"},
+			{Name: "pier-ignored", Activity: time.Unix(1793557513, 0).UTC(), Windows: 1, Command: "bash", Path: "/tmp"},
+		}
+	})
+	listing, err := fx.svc.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []tmux.ExternalSession
+	for _, m := range listing.Machines {
+		if m.Alias == ryzen {
+			got = m.External
+		}
+	}
+	if len(got) != 1 || got[0].Name != "work" || got[0].Command != "vim" {
+		t.Fatalf("Machine.External = %+v, quer [work]", got)
+	}
+	cloned := cloneListing(listing)
+	for i := range cloned.Machines {
+		if cloned.Machines[i].Alias == ryzen {
+			cloned.Machines[i].External[0].Name = "mutated"
+		}
+	}
+	for _, m := range listing.Machines {
+		if m.Alias == ryzen && m.External[0].Name != "work" {
+			t.Fatalf("cloneListing não isolou Machine.External: %+v", m.External)
+		}
+	}
+}
+
+func TestAttachExternalValidation(t *testing.T) {
+	fx := newFixture(t)
+	alias, cmd, err := fx.svc.AttachExternal(context.Background(), ryzen, "work_1")
+	if err != nil {
+		t.Fatalf("AttachExternal válido erro = %v", err)
+	}
+	if alias != ryzen || cmd != `exec tmux -u attach-session -t '=work_1'` {
+		t.Fatalf("AttachExternal = (%q, %q)", alias, cmd)
+	}
+	if _, _, err := fx.svc.AttachExternal(context.Background(), "naoexiste", "work"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("alias desconhecido erro = %v, quer ErrNotFound", err)
+	}
+	for _, bad := range []string{"", "pier-abc", "-opt", "a b", "a;id"} {
+		if _, _, err := fx.svc.AttachExternal(context.Background(), ryzen, bad); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("nome %q erro = %v, quer ErrInvalidName", bad, err)
+		}
 	}
 }
 

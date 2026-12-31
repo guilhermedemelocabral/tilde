@@ -3,9 +3,11 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,15 +30,66 @@ type aliasBody struct {
 }
 
 // target devolve o destino do corpo: pela uri, se vier, senão pelos campos.
+// Aceita também "usuario@host[:porta]" sem o esquema "ssh://".
 func (b aliasBody) target() (sshx.Target, error) {
-	if b.URI != "" {
-		user, host, port, _, err := sshuri.Parse(b.URI)
+	if raw := strings.TrimSpace(b.URI); raw != "" {
+		if !strings.Contains(raw, "://") {
+			if strings.Count(raw, "@") != 1 || strings.ContainsAny(raw, "/?#") {
+				return sshx.Target{}, badRequest("use usuario@host (ou ssh://usuario@host) ou importe do ~/.ssh/config")
+			}
+			raw = "ssh://" + raw
+		}
+		user, host, port, _, err := sshuri.Parse(raw)
 		if err != nil {
 			return sshx.Target{}, badRequest(err.Error())
 		}
 		return sshx.Target{User: user, Host: host, Port: port}, nil
 	}
 	return sshx.Target{User: b.User, Host: b.Host, Port: b.Port}, nil
+}
+
+type sshConfigView struct {
+	Name   string `json:"name"`
+	User   string `json:"user"`
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	Exists bool   `json:"exists"`
+}
+
+func (s *server) listSSHConfig(w http.ResponseWriter, r *http.Request) {
+	out := []sshConfigView{}
+	if s.d.ReadSSHConfig == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"hosts": out})
+		return
+	}
+	entries, err := s.d.ReadSSHConfig()
+	if errors.Is(err, os.ErrNotExist) {
+		writeJSON(w, http.StatusOK, map[string]any{"hosts": out})
+		return
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "arquivo ssh config excede") {
+			writeErr(w, http.StatusInternalServerError, "internal", "arquivo ~/.ssh/config excede 1 MiB")
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, "internal", "não foi possível ler ~/.ssh/config")
+		return
+	}
+	st := s.d.Store.Get()
+	saved := make(map[string]bool, len(st.Aliases))
+	for _, a := range st.Aliases {
+		saved[a.Name] = true
+	}
+	for _, e := range entries {
+		out = append(out, sshConfigView{
+			Name:   e.Name,
+			User:   e.User,
+			Host:   e.Host,
+			Port:   e.Port,
+			Exists: saved[e.Name],
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hosts": out})
 }
 
 func (s *server) listAliases(w http.ResponseWriter, r *http.Request) {

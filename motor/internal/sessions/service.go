@@ -36,6 +36,9 @@ var ErrUnknownLauncher = fmt.Errorf("lançador desconhecido: %w", ErrNotFound)
 // não está entre as ativas da pasta. É erro do cliente, não da máquina.
 var ErrInvalidMove = errors.New("movimento inválido")
 
+// ErrInvalidName indica nome de sessão tmux externa inválido.
+var ErrInvalidName = errors.New("nome de sessão inválido")
+
 // snapshotTimeout limita cada consulta de alias em List. Variável para os testes.
 var snapshotTimeout = 5 * time.Second
 
@@ -53,6 +56,9 @@ const hashMarker = "--PIER-HASH--"
 
 // titleMarker separa, em SnapshotCmd, os checksums dos títulos dos painéis (TitlesCmd).
 const titleMarker = "--PIER-TITLE--"
+
+// extMarker separa, em SnapshotCmd, os títulos das sessões tmux externas (ExternalListCmd).
+const extMarker = "--PIER-EXT--"
 
 // idRe aceita só ids gerados por store.NewID. Os ids vão sem aspas nos comandos tmux,
 // então qualquer outro formato é rejeitado antes de chegar à máquina remota.
@@ -87,10 +93,11 @@ type WorkspaceView struct {
 }
 
 // Machine é uma máquina do menu. Error explica por que a máquina não respondeu; vazio quando
-// respondeu.
+// respondeu. External traz sessões tmux do socket padrão (fora do pier), quando houver.
 type Machine struct {
-	Alias string `json:"alias"`
-	Error string `json:"error"`
+	Alias    string                 `json:"alias"`
+	Error    string                 `json:"error"`
+	External []tmux.ExternalSession `json:"external,omitempty"`
 }
 
 // Listing é a resposta de List: todas as máquinas, mesmo as sem pastas, e as pastas de cada
@@ -153,12 +160,13 @@ type contentRec struct {
 }
 
 // SnapshotCmd lê, numa máquina, os painéis do tmux, a linha --PIER-- e o registro, a linha
-// --PIER-HASH-- com o checksum da tela de cada painel pier, e por fim a linha --PIER-TITLE--
-// com os títulos dos painéis (tmux.TitlesCmd).
+// --PIER-HASH-- com o checksum da tela de cada painel pier, a linha --PIER-TITLE-- com os
+// títulos dos painéis (tmux.TitlesCmd), e por fim --PIER-EXT-- com sessões tmux externas.
 func SnapshotCmd() string {
 	return tmux.ListCmd() + "; printf '\\n--PIER--\\n'; " + registry.ReadCmd() +
 		"; printf '\\n" + hashMarker + "\\n'; " + ContentCmd() +
-		"; printf '\\n" + titleMarker + "\\n'; " + tmux.TitlesCmd()
+		"; printf '\\n" + titleMarker + "\\n'; " + tmux.TitlesCmd() +
+		"; printf '\\n" + extMarker + "\\n'; " + tmux.ExternalListCmd()
 }
 
 func (s *Service) now() time.Time {
@@ -582,7 +590,7 @@ func buildListing(st store.State, aliases []store.Alias, states map[string]alias
 		} else {
 			rows = answeredRows(a.Name, st, state.reg, migErrs[a.Name])
 		}
-		out.Machines = append(out.Machines, Machine{Alias: a.Name, Error: state.err})
+		out.Machines = append(out.Machines, Machine{Alias: a.Name, Error: state.err, External: state.external})
 		slices.SortStableFunc(rows, func(x, y folderRow) int {
 			return cmp.Or(cmp.Compare(x.ws.Order, y.ws.Order), strings.Compare(x.ws.ID, y.ws.ID))
 		})
@@ -682,22 +690,31 @@ func activityAt(contentChangedAt time.Time, pane *tmux.Pane) string {
 	return ""
 }
 
-// splitSnapshot separa a saída de SnapshotCmd em painéis, registro, checksums e títulos. A seção
-// de títulos é opcional: saída sem o marcador --PIER-TITLE-- devolve títulos vazios, sem erro.
-func splitSnapshot(out []byte) (list, reg, hash, titles []byte, err error) {
+// splitSnapshot separa a saída de SnapshotCmd em painéis, registro, checksums, títulos e
+// sessões externas. As seções de títulos (--PIER-TITLE--) e externas (--PIER-EXT--) são
+// opcionais: quando ausentes, voltam vazias sem erro.
+func splitSnapshot(out []byte) (list, reg, hash, titles, ext []byte, err error) {
 	s := string(out)
 	sep := "\n" + hashMarker + "\n"
 	i := strings.Index(s, sep)
 	if i < 0 {
-		return nil, nil, nil, nil, errors.New("marcador " + hashMarker + " ausente")
+		return nil, nil, nil, nil, nil, errors.New("marcador " + hashMarker + " ausente")
 	}
 	list, reg, err = splitListReg(s[:i])
 	rest := s[i+len(sep):]
 	tsep := "\n" + titleMarker + "\n"
+	esep := "\n" + extMarker + "\n"
 	if j := strings.Index(rest, tsep); j >= 0 {
-		return list, reg, []byte(rest[:j]), []byte(rest[j+len(tsep):]), err
+		after := rest[j+len(tsep):]
+		if k := strings.LastIndex(after, esep); k >= 0 {
+			return list, reg, []byte(rest[:j]), []byte(after[:k]), []byte(after[k+len(esep):]), err
+		}
+		return list, reg, []byte(rest[:j]), []byte(after), nil, err
 	}
-	return list, reg, []byte(rest), nil, err
+	if k := strings.LastIndex(rest, esep); k >= 0 {
+		return list, reg, []byte(rest[:k]), nil, []byte(rest[k+len(esep):]), err
+	}
+	return list, reg, []byte(rest), nil, nil, err
 }
 
 // splitListReg separa a parte de painéis e de registro, pelo marcador --PIER--.
@@ -716,7 +733,7 @@ func splitListReg(s string) (list, reg []byte, err error) {
 // SnapshotHashes devolve, de uma saída de SnapshotCmd, o checksum da tela de cada painel pier
 // (por nome da sessão tmux).
 func SnapshotHashes(out []byte) (map[string]string, error) {
-	_, _, hash, _, err := splitSnapshot(out)
+	_, _, hash, _, _, err := splitSnapshot(out)
 	if err != nil {
 		return nil, err
 	}
@@ -725,18 +742,19 @@ func SnapshotHashes(out []byte) (map[string]string, error) {
 
 // aliasState é o que uma máquina respondeu, já lido.
 type aliasState struct {
-	panes  map[string]tmux.Pane      // por nome da sessão tmux
-	hashes map[string]string         // checksum da tela, por nome da sessão tmux
-	titles map[string]tmux.PaneTitle // título e host do painel, por nome da sessão tmux
-	reg    registry.File
-	err    string
+	panes    map[string]tmux.Pane      // por nome da sessão tmux
+	hashes   map[string]string         // checksum da tela, por nome da sessão tmux
+	titles   map[string]tmux.PaneTitle // título e host do painel, por nome da sessão tmux
+	external []tmux.ExternalSession    // sessões tmux externas (socket padrão)
+	reg      registry.File
+	err      string
 }
 
 func readAlias(alias string, snap snapshot) aliasState {
 	if snap.err != nil {
 		return aliasState{err: "sem conexão: " + sshx.Classify(snap.err)}
 	}
-	list, raw, hash, titles, err := splitSnapshot(snap.out)
+	list, raw, hash, titles, ext, err := splitSnapshot(snap.out)
 	if err != nil {
 		return aliasState{err: "saída inválida de " + alias + ": " + err.Error()}
 	}
@@ -756,7 +774,13 @@ func readAlias(alias string, snap snapshot) aliasState {
 	for _, p := range panes {
 		byName[p.Session] = p
 	}
-	return aliasState{panes: byName, hashes: hashes, titles: tmux.ParseTitles(titles), reg: reg}
+	return aliasState{
+		panes:    byName,
+		hashes:   hashes,
+		titles:   tmux.ParseTitles(titles),
+		external: tmux.ParseExternalList(ext),
+		reg:      reg,
+	}
 }
 
 // readStates lê a resposta de cada alias consultado.
@@ -837,7 +861,14 @@ func (s *Service) markChanged(alias, id string, at time.Time) {
 
 // cloneListing copia as listas, para que quem recebe não altere o cache.
 func cloneListing(in Listing) Listing {
-	out := Listing{Machines: append([]Machine{}, in.Machines...), Workspaces: make([]WorkspaceView, len(in.Workspaces))}
+	machines := make([]Machine, len(in.Machines))
+	for i, m := range in.Machines {
+		if len(m.External) > 0 {
+			m.External = append([]tmux.ExternalSession(nil), m.External...)
+		}
+		machines[i] = m
+	}
+	out := Listing{Machines: machines, Workspaces: make([]WorkspaceView, len(in.Workspaces))}
 	for i, v := range in.Workspaces {
 		v.Sessions = append([]Session{}, v.Sessions...)
 		v.Archived = append([]Session{}, v.Archived...)
@@ -1059,6 +1090,17 @@ func (s *Service) Attach(ctx context.Context, wsID, id string, ignoreSize bool) 
 	return ws.Alias, tmux.AttachCmd(id, ignoreSize), nil
 }
 
+// AttachExternal devolve o alias e o comando que abre uma sessão tmux externa (socket padrão).
+func (s *Service) AttachExternal(ctx context.Context, alias, name string) (string, string, error) {
+	if !tmux.ValidExternalName(name) {
+		return "", "", fmt.Errorf("%q: %w", name, ErrInvalidName)
+	}
+	if _, ok := store.FindAlias(s.Store.Get(), alias); !ok {
+		return "", "", notFound(nounMachine, alias)
+	}
+	return alias, tmux.AttachExternalCmd(name), nil
+}
+
 // lookup valida o id da sessão e acha a pasta do workspace (ver lookupFolder). O id é
 // validado antes de qualquer chamada remota.
 func (s *Service) lookup(ctx context.Context, wsID, id string) (store.Workspace, error) {
@@ -1192,6 +1234,7 @@ var (
 	nounTask    = noun{"tarefa", true}
 	nounFolder  = noun{"pasta", true}
 	nounProject = noun{"projeto", false}
+	nounMachine = noun{"máquina", true}
 )
 
 // notFoundError é o ErrNotFound com o texto concordando com o gênero: tarefa "x" não encontrada, projeto "y"

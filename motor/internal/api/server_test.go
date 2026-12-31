@@ -64,6 +64,9 @@ type fakeSessions struct {
 	harnessErr      error     // o erro que SetHarness devolve
 	harnessDeadline bool      // o ctx de SetHarness tinha prazo
 	title           [3]string // wsID, id e título que SetTitle recebeu
+	attachExtAlias  string
+	attachExtName   string
+	attachExtErr    error
 }
 
 func (f *fakeSessions) List(ctx context.Context) (sessions.Listing, error) {
@@ -213,6 +216,14 @@ func (f *fakeSessions) Attach(ctx context.Context, wsID, id string, ignoreSize b
 		return "", "", f.attachErr
 	}
 	return "ryzen", "tmux attach", nil
+}
+func (f *fakeSessions) AttachExternal(ctx context.Context, alias, name string) (string, string, error) {
+	f.attachExtAlias = alias
+	f.attachExtName = name
+	if f.attachExtErr != nil {
+		return "", "", f.attachExtErr
+	}
+	return alias, "exec tmux -u attach-session -t '=" + name + "'", nil
 }
 
 // env é o servidor montado sobre um store temporário com um token "pc".

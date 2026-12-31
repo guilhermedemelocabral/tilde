@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { blockUntil, blocksPointer, CLICK_BLOCK_MS, DRAG_MOUSE_PX, DRAG_TOUCH_HOLD_MS, DRAG_TOUCH_SLOP_PX, dragDecision, escLeavesZoom, startsDrag, tileFromHit } from "./wall-input";
+import { blockUntil, blocksPointer, canDragTab, CLICK_BLOCK_MS, DRAG_MOUSE_PX, DRAG_TOUCH_HOLD_MS, DRAG_TOUCH_SLOP_PX, dragDecision, escLeavesZoom, startsDrag, tileFromHit } from "./wall-input";
 
 test("escLeavesZoom só fora do terminal e sem diálogo", () => {
   for (const z of [true, false]) for (const d of [true, false]) for (const i of [true, false])
@@ -48,4 +48,13 @@ test("blocksPointer: clique e duplo clique ignorados só dentro da janela após 
 test("blocksPointer nunca bloqueia teclado", () => {
   const until = blockUntil(1000);
   for (const type of ["keydown", "keyup", "keypress"]) expect(blocksPointer(type, 1100, until)).toBe(false);
+});
+
+test("canDragTab bloqueia sessões tmux externas e entradas inválidas", () => {
+  expect(canDragTab("w1", "s1")).toBe(true);
+  expect(canDragTab("ext:vps", "main")).toBe(false);
+  expect(canDragTab("ext:", "0")).toBe(false);
+  expect(canDragTab(undefined, "s1")).toBe(false);
+  expect(canDragTab("", "s1")).toBe(false);
+  expect(canDragTab("w1", undefined)).toBe(false);
 });

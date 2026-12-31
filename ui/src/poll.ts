@@ -10,7 +10,7 @@ export interface PollDoc {
 }
 
 export interface PollOpts {
-  intervalMs?: number;
+  intervalMs?: number | (() => number);
   // Teto da espera depois de erros seguidos.
   maxMs?: number;
   doc?: PollDoc;
@@ -54,7 +54,8 @@ export function createPoller(load: () => Promise<void>, opts: PollOpts = {}): Po
   const arm = (): void => {
     disarm();
     if (!running || busy || doc.visibilityState !== "visible") return;
-    timer = setTimeout(tick, pollDelay(every, failures, max));
+    const base = typeof every === "function" ? every() : every;
+    timer = setTimeout(tick, pollDelay(base, failures, max));
   };
 
   const run = (): void => {

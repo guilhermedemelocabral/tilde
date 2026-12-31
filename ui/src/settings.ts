@@ -1,6 +1,7 @@
 // ⚙ Configurações: Máquinas, Lançador, Tela, Chaves das máquinas e Exportar / importar (e a chave deste aparelho, quando o
 // motor tem uma), numa tela só, cada uma numa seção que abre e fecha (spec §7).
 import {
+  createAlias,
   deleteAlias,
   deleteHostKey,
   exportAll,
@@ -9,7 +10,9 @@ import {
   listAliases,
   listHostKeys,
   listLaunchers,
+  listSSHConfig,
   putLaunchers,
+  type Alias,
   type ExportDoc,
   type Launcher,
 } from "./api";
@@ -38,6 +41,10 @@ export interface SettingsOpts {
   onFontSize?(): void;
   // Reconecta uma máquina cadastrada (derruba o pool SSH no motor e refaz os sockets abertos).
   onReconnect?(alias: string): Promise<void> | void;
+  // Abre uma seção expandida e opcionalmente já aciona o formulário ou importador de ~/.ssh/config.
+  expand?: "machines";
+  autoAdd?: boolean;
+  autoImport?: boolean;
 }
 
 interface Ctx {
@@ -48,6 +55,8 @@ interface Ctx {
   onReconnect?: (alias: string) => Promise<void> | void;
   // Ligado depois que a seção de host keys existe: Confiar no alias recarrega a lista.
   reloadHostKeys: () => Promise<void>;
+  // Promessa compartilhada de listAliases() para evitar requisição duplicada ao abrir ⚙.
+  getAliases: (force?: boolean) => Promise<Alias[]>;
 }
 
 interface Section {
@@ -71,16 +80,20 @@ function fail(err: HTMLElement, text: string): void {
   if (text !== "") err.closest("details")?.setAttribute("open", "");
 }
 
-function aliasesSection(ctx: Ctx): Section {
+function aliasesSection(ctx: Ctx, openOpts?: { expand?: boolean; autoAdd?: boolean; autoImport?: boolean }): Section {
   const err = h("p", { cls: "msg danger line", attrs: { role: "alert" } });
   const list = h("ul", { cls: "cfg-list" });
   const addBtn = h("button", { cls: "btn", text: "Adicionar máquina", attrs: { type: "button" } });
+  const importBtn = h("button", { cls: "btn", text: "Importar do ~/.ssh/config", attrs: { type: "button" } });
   const slot = h("div", { cls: "cfg-slot" });
+  const secEl = section("Máquinas", list, slot, h("div", { cls: "row-actions" }, addBtn, importBtn), err);
+  if (openOpts?.expand) secEl.open = true;
 
-  const reload = async (): Promise<void> => {
+  const reload = async (force = false): Promise<void> => {
     err.textContent = "";
     try {
-      const aliases = await listAliases();
+      const aliases = await ctx.getAliases(force);
+      if (aliases.length === 0) secEl.open = true;
       list.replaceChildren(
         ...aliases.map((a) => {
           const reconnect = ctx.onReconnect
@@ -107,7 +120,8 @@ function aliasesSection(ctx: Ctx): Section {
             try {
               await deleteAlias(a.name);
               ctx.onChanged();
-              await reload();
+              await reload(true);
+              void ctx.reloadHostKeys();
             } catch (e) {
               fail(err, errorText(e));
             }
@@ -132,27 +146,157 @@ function aliasesSection(ctx: Ctx): Section {
     }
   };
 
-  addBtn.addEventListener("click", () => {
+  let formGen = 0;
+
+  const resetButtons = (): void => {
+    addBtn.disabled = false;
+    importBtn.disabled = false;
+  };
+
+  const openAddForm = (): void => {
+    formGen += 1;
+    secEl.open = true;
     addBtn.disabled = true;
+    importBtn.disabled = false;
     const form = aliasForm({
       onSaved: () => {
+        formGen += 1;
         slot.replaceChildren();
-        addBtn.disabled = false;
+        resetButtons();
         ctx.onChanged();
-        void reload();
+        void reload(true).then(() => ctx.reloadHostKeys());
       },
       onCancel: () => {
+        formGen += 1;
         slot.replaceChildren();
-        addBtn.disabled = false;
+        resetButtons();
       },
       onHostKeysChanged: () => void ctx.reloadHostKeys(),
     });
     slot.replaceChildren(form);
     // Paste-first: o endereço recebe o foco, o nome vem depois.
     form.querySelector<HTMLInputElement>('input[aria-label="Endereço"]')?.focus();
-  });
+  };
 
-  return { el: section("Máquinas", list, slot, h("div", { cls: "row-actions" }, addBtn), err), reload };
+  const openImportSSH = async (): Promise<void> => {
+    const myGen = ++formGen;
+    secEl.open = true;
+    importBtn.disabled = true;
+    addBtn.disabled = false;
+    err.textContent = "";
+    slot.replaceChildren(h("p", { cls: "hint", text: "Lendo ~/.ssh/config…" }));
+    try {
+      const hosts = await listSSHConfig();
+      if (myGen !== formGen) return;
+      if (hosts.length === 0) {
+        slot.replaceChildren(
+          h(
+            "div",
+            { cls: "ssh-import-box" },
+            h("p", { cls: "hint", text: "Nenhum host específico encontrado em ~/.ssh/config." }),
+            h("div", { cls: "row-actions" }, h("button", { cls: "btn small", text: "Fechar", attrs: { type: "button" }, on: { click: () => { formGen += 1; slot.replaceChildren(); resetButtons(); } } })),
+          ),
+        );
+        return;
+      }
+      const checks: { name: string; user: string; host: string; port: number; cb: HTMLInputElement; row: HTMLElement }[] = [];
+      const rows = hosts.map((host) => {
+        const cb = h("input", {
+          attrs: {
+            type: "checkbox",
+            ...(host.exists ? { disabled: "" } : { checked: "" }),
+          },
+        }) as HTMLInputElement;
+        const row = h(
+          "label",
+          { cls: host.exists ? "ssh-import-row exists" : "ssh-import-row" },
+          cb,
+          h(
+            "span",
+            { cls: "ssh-import-main" },
+            h("strong", { text: host.name }),
+            h("span", { cls: "cfg-item-sub", text: `${host.user}@${host.host}:${host.port}` }),
+          ),
+          host.exists ? h("span", { cls: "ssh-import-badge", text: "já cadastrada" }) : null,
+        );
+        checks.push({ name: host.name, user: host.user, host: host.host, port: host.port, cb, row });
+        return row;
+      });
+      const applyBtn = h("button", { cls: "btn primary small", text: "Importar selecionadas", attrs: { type: "button" } });
+      const cancelBtn = h("button", { cls: "btn small", text: "Cancelar", attrs: { type: "button" } });
+      const importErr = h("p", { cls: "msg danger line", attrs: { role: "alert" } });
+
+      cancelBtn.addEventListener("click", () => {
+        formGen += 1;
+        slot.replaceChildren();
+        resetButtons();
+      });
+      applyBtn.addEventListener("click", async () => {
+        const picked = checks.filter((c) => !c.cb.disabled && c.cb.checked);
+        if (picked.length === 0) {
+          formGen += 1;
+          slot.replaceChildren();
+          resetButtons();
+          return;
+        }
+        applyBtn.disabled = true;
+        cancelBtn.disabled = true;
+        importErr.textContent = "";
+        const failed: string[] = [];
+        for (const p of picked) {
+          try {
+            await createAlias(p.name, { user: p.user, host: p.host, port: p.port });
+            p.cb.checked = false;
+            p.cb.disabled = true;
+            p.row.classList.add("exists");
+            if (!p.row.querySelector(".ssh-import-badge")) {
+              p.row.append(h("span", { cls: "ssh-import-badge", text: "já cadastrada" }));
+            }
+          } catch (e) {
+            failed.push(`${p.name}: ${errorText(e)}`);
+          }
+        }
+        ctx.onChanged();
+        await reload(true);
+        void ctx.reloadHostKeys();
+        if (myGen !== formGen) return;
+        if (failed.length > 0) {
+          importErr.textContent = failed.join(" · ");
+          applyBtn.disabled = false;
+          cancelBtn.disabled = false;
+        } else {
+          showToast(`${picked.length} ${picked.length === 1 ? "máquina importada" : "máquinas importadas"}`, { ms: 3000 });
+          formGen += 1;
+          slot.replaceChildren();
+          resetButtons();
+        }
+      });
+
+      slot.replaceChildren(
+        h(
+          "div",
+          { cls: "ssh-import-box" },
+          h("p", { cls: "hint", text: "Selecione as máquinas de ~/.ssh/config para importar (somente host, usuário e porta)." }),
+          h("div", { cls: "ssh-import-list" }, ...rows),
+          importErr,
+          h("div", { cls: "row-actions" }, cancelBtn, applyBtn),
+        ),
+      );
+    } catch (e) {
+      if (myGen !== formGen) return;
+      slot.replaceChildren();
+      resetButtons();
+      fail(err, errorText(e));
+    }
+  };
+
+  addBtn.addEventListener("click", openAddForm);
+  importBtn.addEventListener("click", () => void openImportSSH());
+
+  if (openOpts?.autoAdd) openAddForm();
+  else if (openOpts?.autoImport) void openImportSSH();
+
+  return { el: secEl, reload: () => reload(false) };
 }
 
 function launcherSection(ctx: Ctx): Section {
@@ -267,7 +411,7 @@ function hostKeysSection(ctx: Ctx): Section {
   const reload = async (): Promise<void> => {
     err.textContent = "";
     try {
-      const [keys, aliases] = await Promise.all([listHostKeys(), listAliases().catch(() => [])]);
+      const [keys, aliases] = await Promise.all([listHostKeys(), ctx.getAliases().catch(() => [])]);
       list.replaceChildren(
         ...keys.map((k) => {
           const matched = aliases
@@ -534,12 +678,30 @@ function screenSection(ctx: Ctx): HTMLElement {
 // Abre ⚙ com as cinco seções fechadas (seis com a chave deste aparelho). Cada uma carrega os próprios dados ao abrir
 // o diálogo; um erro de carga abre a seção dele (fail).
 export function openSettings(opts: SettingsOpts): HTMLDialogElement {
-  const ctx: Ctx = { ...opts, reloadHostKeys: async () => undefined };
-  const aliases = aliasesSection(ctx);
+  let aliasesReq: Promise<Alias[]> | null = null;
+  const getAliases = (force = false): Promise<Alias[]> => {
+    if (force || aliasesReq === null) {
+      const req = listAliases();
+      aliasesReq = req;
+      req.catch(() => {
+        if (aliasesReq === req) aliasesReq = null;
+      });
+    }
+    return aliasesReq;
+  };
+  const ctx: Ctx = { ...opts, reloadHostKeys: async () => undefined, getAliases };
+  const aliases = aliasesSection(ctx, {
+    expand: opts.expand === "machines",
+    autoAdd: opts.autoAdd,
+    autoImport: opts.autoImport,
+  });
   const launchers = launcherSection(ctx);
   const keys = hostKeysSection(ctx);
   ctx.reloadHostKeys = keys.reload;
-  const reloadAll = () => Promise.all([aliases.reload(), launchers.reload(), keys.reload()]).then(() => undefined);
+  const reloadAll = () => {
+    aliasesReq = null;
+    return Promise.all([aliases.reload(), launchers.reload(), keys.reload()]).then(() => undefined);
+  };
   const transfer = transferSection(ctx, reloadAll);
 
   // Lugar da seção de chave: aparece no topo só se o motor tem chave própria.
@@ -567,6 +729,9 @@ export function openSettings(opts: SettingsOpts): HTMLDialogElement {
   const dialog = openDialog(content);
   dialog.classList.add("wide");
   closeBtn.addEventListener("click", () => dialog.close());
+  if (opts.autoAdd) {
+    dialog.querySelector<HTMLInputElement>('input[aria-label="Endereço"]')?.focus();
+  }
   void reloadAll();
   return dialog;
 }
