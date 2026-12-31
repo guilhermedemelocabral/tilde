@@ -35,8 +35,8 @@ func (s *server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &b) {
 		return
 	}
-	if b.Cols <= 0 || b.Rows <= 0 {
-		fail(w, badRequest("cols e rows precisam ser positivos"))
+	if b.Cols < minTermDim || b.Cols > maxTermDim || b.Rows < minTermDim || b.Rows > maxTermDim {
+		fail(w, badRequest("cols e rows precisam ser inteiros de 1 a 1000"))
 		return
 	}
 	ctx, cancel := withDeadline(r)

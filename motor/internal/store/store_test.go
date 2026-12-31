@@ -272,3 +272,69 @@ func TestCreateAliasOrderAppends(t *testing.T) {
 		t.Fatalf("primeiro alias Order = %d, quer 0", empty.Aliases[0].Order)
 	}
 }
+
+func TestLockFileUnlockPreservesOtherToken(t *testing.T) {
+	lockPath := filepath.Join(t.TempDir(), "state.json.lock")
+	unlock, err := lockFile(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simula outro processo substituindo o lock por um token diferente.
+	const other = "outro-token-de-lock"
+	if err := os.WriteFile(lockPath, []byte(other), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	got, err := os.ReadFile(lockPath)
+	if err != nil {
+		t.Fatalf("unlock apagou lock de outro processo: %v", err)
+	}
+	if string(got) != other {
+		t.Fatalf("lock alterado = %q, quer %q", got, other)
+	}
+}
+
+func TestSaveLeavesNoTmpFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "state.json")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(func(st *State) error {
+		st.Aliases = append(st.Aliases, Alias{Name: "a", User: "u", Host: "127.0.0.1", Port: 22})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tmp") {
+			t.Fatalf("arquivo temporário sobrou no diretório: %s", e.Name())
+		}
+	}
+}
+
+func TestOpenPreservesExistingState(t *testing.T) {
+	path := tempStatePath(t)
+	s1, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s1.Update(func(st *State) error {
+		st.Aliases = append(st.Aliases, Alias{Name: "keep", User: "u", Host: "127.0.0.1", Port: 22})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s2.Get().Aliases; len(got) != 1 || got[0].Name != "keep" {
+		t.Fatalf("Open não preservou estado existente: %+v", got)
+	}
+}

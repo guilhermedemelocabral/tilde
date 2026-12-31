@@ -361,3 +361,85 @@ func TestAttachIgnoreSizeBadValue(t *testing.T) {
 	wantError(t, e.raw("GET", "/api/workspaces/w1/sessions/00000001/attach?cols=120&rows=40&ignoreSize=yes",
 		map[string]string{"Authorization": "Bearer " + e.tok}), 400, "invalid")
 }
+
+func TestAttachMaxAttaches(t *testing.T) {
+	e := newEnv(t)
+	stream1 := newFakeStream()
+	defer stream1.Close()
+	attached := 0
+	e.h = New(Deps{
+		Store:       e.st,
+		Sessions:    e.sess,
+		MaxAttaches: 1,
+		Attach: func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error) {
+			attached++
+			if attached == 1 {
+				return stream1, nil
+			}
+			return newFakeStream(), nil
+		},
+	})
+	srv := httptest.NewServer(e.h)
+	t.Cleanup(srv.Close)
+	url := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/workspaces/w1/sessions/00000001/attach"
+
+	c1, _, err := dialAttach(t, url, e.tok)
+	if err != nil {
+		t.Fatalf("1ª conexão falhou: %v", err)
+	}
+	_, resp, err := dialAttach(t, url, e.tok)
+	if err == nil {
+		t.Fatal("2ª conexão simultânea deveria ter sido recusada")
+	}
+	if resp == nil || resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("2ª conexão status = %v, quer 503", resp)
+	}
+	if attached != 1 {
+		t.Fatalf("Attach chamado %d vezes, quer 1", attached)
+	}
+	// Fecha a 1ª conexão e aguarda liberação do slot.
+	c1.CloseNow()
+	stream1.play(nil, 0, nil)
+	var c2 *websocket.Conn
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		c2, _, err = dialAttach(t, url, e.tok)
+		if err == nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatalf("após fechar a 1ª conexão, nova conexão falhou: %v", err)
+	}
+	c2.CloseNow()
+}
+
+func TestAttachResizeIgnoresAboveMaxDim(t *testing.T) {
+	st := newFakeStream()
+	defer st.Close()
+	e, url := attachServer(t, func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error) {
+		return st, nil
+	})
+	c, _, err := dialAttach(t, url, e.tok)
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	defer c.CloseNow()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"resize","cols":1001,"rows":40}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"resize","cols":100,"rows":40}`)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-st.resizes:
+		if got != [2]int{100, 40} {
+			t.Fatalf("resize = %v, quer [100 40]", got)
+		}
+	case <-ctx.Done():
+		t.Fatal("resize válido não chegou")
+	}
+}

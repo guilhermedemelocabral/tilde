@@ -62,7 +62,10 @@ type Deps struct {
 	Limiter     *auth.Limiter
 	LaunchToken string
 	PublicKey   string
+	MaxAttaches int // limite de conexões /attach simultâneas; <= 0 usa defaultMaxAttaches
 }
+
+const defaultMaxAttaches = 64
 
 // maxBody limita o corpo de qualquer requisição.
 const maxBody = 4 << 20
@@ -83,8 +86,9 @@ func withDeadline(r *http.Request) (context.Context, context.CancelFunc) {
 }
 
 type server struct {
-	d   Deps
-	mux *http.ServeMux
+	d         Deps
+	mux       *http.ServeMux
+	attachSem chan struct{}
 }
 
 // New monta o handler HTTP.
@@ -92,7 +96,15 @@ func New(d Deps) http.Handler {
 	if d.Limiter == nil {
 		d.Limiter = &auth.Limiter{}
 	}
-	s := &server{d: d, mux: http.NewServeMux()}
+	maxAttaches := d.MaxAttaches
+	if maxAttaches <= 0 {
+		maxAttaches = defaultMaxAttaches
+	}
+	s := &server{
+		d:         d,
+		mux:       http.NewServeMux(),
+		attachSem: make(chan struct{}, maxAttaches),
+	}
 	s.routes()
 	return s
 }
@@ -135,11 +147,22 @@ func (s *server) routes() {
 	m.HandleFunc("/", s.ui)
 }
 
-// ServeHTTP aplica a autenticação antes do roteamento. O token de execução passa antes
-// do limitador: é o token da própria tela, e um IP bloqueado por outro app do aparelho
-// (que erra o token do store) não pode trancar a tela. Os tokens do store continuam
-// passando pelo limite: um IP com 5 falhas recebe 429 até a janela fechar.
+// setSecurityHeaders aplica os cabeçalhos HTTP de defesa em profundidade.
+func setSecurityHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+}
+
+// ServeHTTP aplica os cabeçalhos de segurança e a autenticação antes do roteamento. O
+// token de execução passa antes do limitador: é o token da própria tela, e um IP bloqueado
+// por outro app do aparelho (que erra o token do store) não pode trancar a tela. Os
+// tokens do store continuam passando pelo limite: um IP com 5 falhas recebe 429 até a
+// janela fechar.
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setSecurityHeaders(w)
 	if !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/health" {
 		s.mux.ServeHTTP(w, r)
 		return
@@ -163,12 +186,15 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // presentedToken lê o token do cabeçalho Authorization ou, na falta dele, do subprotocolo
-// do WebSocket. Vazio se não houver nenhum.
+// do WebSocket apenas em upgrade da rota /attach. Vazio se não houver nenhum.
 func presentedToken(r *http.Request) string {
 	if t, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 		return t
 	}
-	return protocolToken(r)
+	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") && strings.HasSuffix(r.URL.Path, "/attach") {
+		return protocolToken(r)
+	}
+	return ""
 }
 
 // launchOK diz se o token apresentado é o de execução. Vazio nunca bate; a comparação é

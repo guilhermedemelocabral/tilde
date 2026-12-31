@@ -312,7 +312,7 @@ class MainActivity : ComponentActivity(), MotorSupervisor.Listener {
             // Só http://127.0.0.1:<porta do motor>. Qualquer outra coisa fica de fora.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
-                val allowed = u.scheme == "http" && u.host == "127.0.0.1" && u.port == allowedPort
+                val allowed = u.scheme == "http" && u.host == "127.0.0.1" && allowedPort > 0 && u.port == allowedPort
                 return !allowed
             }
 

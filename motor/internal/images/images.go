@@ -47,7 +47,7 @@ func Name(at time.Time, suffix, ext string) string {
 // dono lê (uma captura de tela pode ter coisa sensível).
 func Command(name string) string {
 	n := tmux.Shq(name)
-	return `umask 077 && d="` + Dir + `" && mkdir -p "$d" && cat > "$d"/` + n + ` && printf '%s\n' "$d"/` + n
+	return `umask 077 && set -C && d="` + Dir + `" && mkdir -p "$d" && chmod 700 "$d" && cat > "$d"/` + n + ` && printf '%s\n' "$d"/` + n
 }
 
 // Save confere os bytes, grava na máquina alias e devolve o caminho absoluto lá.

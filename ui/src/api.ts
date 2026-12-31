@@ -1,7 +1,7 @@
 // Cliente tipado da API REST do motor. Um tipo por JSON e uma função por rota.
 // O token vem de localStorage["pier.token"]; um 401 limpa o token e avisa a tela.
 
-export type ErrorCode = "unauthorized" | "rate_limited" | "not_found" | "invalid" | "conflict" | "internal" | "forbidden";
+export type ErrorCode = "unauthorized" | "rate_limited" | "not_found" | "invalid" | "conflict" | "internal" | "forbidden" | "too_large" | "unavailable";
 
 export class ApiError extends Error {
   readonly status: number;

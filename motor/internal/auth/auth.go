@@ -47,8 +47,9 @@ func Check(tokens []store.Token, presented string) (label string, ok bool) {
 }
 
 const (
-	maxFails   = 5
-	failWindow = time.Minute
+	maxFails      = 5
+	failWindow    = time.Minute
+	maxTrackedIPs = 4096
 )
 
 // Limiter conta falhas de autenticação por IP numa janela deslizante de um minuto.
@@ -56,8 +57,9 @@ const (
 type Limiter struct {
 	Now func() time.Time
 
-	mu    sync.Mutex
-	fails map[string][]time.Time
+	mu        sync.Mutex
+	fails     map[string][]time.Time
+	lastSweep time.Time
 }
 
 func (l *Limiter) now() time.Time {
@@ -67,11 +69,15 @@ func (l *Limiter) now() time.Time {
 	return time.Now()
 }
 
-// prune tira as falhas fora da janela de ip. Quem chama segura mu.
-func (l *Limiter) prune(ip string) []time.Time {
-	cutoff := l.now().Add(-failWindow)
-	kept := l.fails[ip][:0]
-	for _, t := range l.fails[ip] {
+// pruneAt tira as falhas fora da janela de ip usando now. Quem chama segura mu.
+func (l *Limiter) pruneAt(ip string, now time.Time) []time.Time {
+	list, ok := l.fails[ip]
+	if !ok {
+		return nil
+	}
+	cutoff := now.Add(-failWindow)
+	kept := list[:0]
+	for _, t := range list {
 		if t.After(cutoff) {
 			kept = append(kept, t)
 		}
@@ -84,20 +90,88 @@ func (l *Limiter) prune(ip string) []time.Time {
 	return kept
 }
 
+// sweepLocked remove entradas expiradas de todos os IPs. Quem chama segura mu.
+func (l *Limiter) sweepLocked(now time.Time) {
+	cutoff := now.Add(-failWindow)
+	for ip, list := range l.fails {
+		kept := list[:0]
+		for _, t := range list {
+			if t.After(cutoff) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.fails, ip)
+		} else {
+			l.fails[ip] = kept
+		}
+	}
+	l.lastSweep = now
+}
+
+// maybeSweepLocked executa limpeza global quando passou failWindow ou atingiu o teto.
+func (l *Limiter) maybeSweepLocked(now time.Time) {
+	if len(l.fails) == 0 {
+		l.lastSweep = now
+		return
+	}
+	if l.lastSweep.IsZero() || now.Sub(l.lastSweep) >= failWindow || len(l.fails) >= maxTrackedIPs {
+		l.sweepLocked(now)
+	}
+}
+
+// evictOldestLocked remove a chave com a falha mais antiga para respeitar maxTrackedIPs,
+// preferindo entradas não bloqueadas (len(list) < maxFails) para não liberar IPs bloqueados.
+func (l *Limiter) evictOldestLocked() {
+	var oldestOpenIP string
+	var oldestOpenTime time.Time
+	hasOpen := false
+	var oldestBlockedIP string
+	var oldestBlockedTime time.Time
+	hasBlocked := false
+	for ip, list := range l.fails {
+		if len(list) == 0 {
+			delete(l.fails, ip)
+			return
+		}
+		last := list[len(list)-1]
+		if len(list) < maxFails {
+			if !hasOpen || last.Before(oldestOpenTime) {
+				oldestOpenIP, oldestOpenTime, hasOpen = ip, last, true
+			}
+		} else if !hasBlocked || last.Before(oldestBlockedTime) {
+			oldestBlockedIP, oldestBlockedTime, hasBlocked = ip, last, true
+		}
+	}
+	if hasOpen {
+		delete(l.fails, oldestOpenIP)
+	} else if hasBlocked {
+		delete(l.fails, oldestBlockedIP)
+	}
+}
+
 // Allowed diz se ip ainda pode tentar. Com maxFails falhas na janela, não pode.
 func (l *Limiter) Allowed(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return len(l.prune(ip)) < maxFails
+	now := l.now()
+	l.maybeSweepLocked(now)
+	return len(l.pruneAt(ip, now)) < maxFails
 }
 
 // Fail registra uma tentativa falha de ip.
 func (l *Limiter) Fail(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	now := l.now()
 	if l.fails == nil {
 		l.fails = map[string][]time.Time{}
+		l.lastSweep = now
 	}
-	l.prune(ip)
-	l.fails[ip] = append(l.fails[ip], l.now())
+	l.maybeSweepLocked(now)
+	if _, exists := l.fails[ip]; !exists && len(l.fails) >= maxTrackedIPs {
+		l.evictOldestLocked()
+	}
+	l.pruneAt(ip, now)
+	l.fails[ip] = append(l.fails[ip], now)
 }
