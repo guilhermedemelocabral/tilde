@@ -1083,9 +1083,7 @@ func (s *Service) lookupFolder(ctx context.Context, wsID string) (store.Workspac
 	if ws, ok := s.indexed(wsID); ok {
 		return ws, nil
 	}
-	s.mu.Lock()
-	s.cache, s.cacheOK = Listing{}, false
-	s.mu.Unlock()
+	s.invalidate()
 	if _, err := s.List(ctx); err != nil {
 		return store.Workspace{}, err
 	}

@@ -27,7 +27,10 @@ func (s *server) uploadImage(w http.ResponseWriter, r *http.Request) {
 		sessionFail(w, err)
 		return
 	}
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(imageTimeout))
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, images.Max))
+	_ = rc.SetReadDeadline(time.Time{})
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {

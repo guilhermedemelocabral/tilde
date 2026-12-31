@@ -30,7 +30,7 @@ const (
 )
 
 // casRe captura o sha256 esperado que registry.CASCmd embute no script.
-var casRe = regexp.MustCompile(`\[ "\$cur" = "([0-9a-f]{64})" \] \|\| exit 3`)
+var casRe = regexp.MustCompile(`\[ "\$cur" = '\\''([0-9a-f]{64})'\\'' \] \|\| exit 3`)
 
 // fakeClock é o relógio compartilhado pelo fake e pelo serviço.
 type fakeClock struct {

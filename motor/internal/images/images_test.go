@@ -51,8 +51,10 @@ func TestCommandGravaNaPastaDoCacheSoParaODono(t *testing.T) {
 	cmd := Command("20261109-140322-3fa9c1d2.png")
 	for _, want := range []string{
 		"umask 077",
+		"set -C",
 		`"$HOME/.cache/tilde/imagens"`,
 		"mkdir -p",
+		`chmod 700 "$d"`,
 		"cat >",
 		"'20261109-140322-3fa9c1d2.png'",
 		"printf",

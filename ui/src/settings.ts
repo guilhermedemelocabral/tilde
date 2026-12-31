@@ -271,7 +271,12 @@ function hostKeysSection(ctx: Ctx): Section {
       list.replaceChildren(
         ...keys.map((k) => {
           const matched = aliases
-            .filter((a) => (a.port === 22 ? k.hostPort === `${a.host}:22` || k.hostPort === a.host : k.hostPort === `${a.host}:${a.port}`))
+            .filter((a) => {
+              const host = a.host.includes(":") && !a.host.startsWith("[") ? `[${a.host}]` : a.host;
+              return a.port === 22
+                ? k.hostPort === `${host}:22` || k.hostPort === a.host
+                : k.hostPort === `${host}:${a.port}`;
+            })
             .map((a) => a.name);
           const heading = matched.length > 0 ? `${matched.join(", ")} — ${k.hostPort}` : k.hostPort;
           const forget = h("button", { cls: "btn small danger", text: "Esquecer", attrs: { type: "button", "aria-label": `Esquecer chave de ${heading}` } });
@@ -363,7 +368,7 @@ function transferSection(ctx: Ctx, reloadAll: () => Promise<void>): { el: HTMLEl
     const nLnch = Array.isArray(doc.launchers) ? doc.launchers.length : 0;
     const ok = await confirmDialog(
       `Importar ${clip(file.name, 40)}?`,
-      `Mescla ${nMach} máquina(s), ${nWs} projeto(s) e ${nLnch} lançador(es). Máquinas e lançadores com o mesmo nome serão substituídos.`,
+      `Mescla ${nMach} máquina(s), ${nWs} projeto(s) e ${nLnch} lançador(es). Máquinas novas são adicionadas (se uma já existir com outro endereço, a importação é recusada). Lançadores com o mesmo nome são substituídos; projetos que já existem são ignorados.`,
       { ok: "Importar" },
     );
     if (!ok) return;
@@ -380,7 +385,7 @@ function transferSection(ctx: Ctx, reloadAll: () => Promise<void>): { el: HTMLEl
   const el = section(
     "Exportar / importar",
     exportRow,
-    h("p", { cls: "hint", text: "Importar mescla: máquinas e lançadores com o mesmo nome são substituídos; projetos que já existem são ignorados." }),
+    h("p", { cls: "hint", text: "Importar mescla: máquinas novas são adicionadas (se uma já existir com outro endereço, a importação é recusada). Lançadores com o mesmo nome são substituídos; projetos que já existem são ignorados." }),
     h("label", { cls: "field" }, h("span", { text: "Importar arquivo" }), fileInput),
     status,
   );

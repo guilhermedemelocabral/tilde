@@ -15,8 +15,9 @@
 # A chave de release é %USERPROFILE%\.pier\release.jks + release.properties. Nunca é recriada em
 # silêncio: sem os dois arquivos, -Release falha. Só -NewKeystore cria uma chave nova (e então
 # nenhum APK antigo atualiza por cima dos novos).
-# O seed e a chave do pessoal nunca vão para o git: são copiados para android\app\src\pessoal\assets
-# só logo antes do Gradle, e apagados no fim (e antes de começar, caso sobre de uma execução morta).
+# O seed e a chave do pessoal nunca vão para o git nem para pastas sincronizadas com a nuvem: são
+# copiados para %USERPROFILE%\.pier\pessoal-assets só logo antes do Gradle (via -PpierPessoalAssetsDir),
+# e apagados no fim (e antes de começar, caso sobre de uma execução morta).
 param(
     [switch]$Release,
     [switch]$Debug,
@@ -40,10 +41,11 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $buildTools = Join-Path $sdk 'build-tools\36.1.0'
 $pierHome = Join-Path $env:USERPROFILE '.pier'
 $pierDist = Join-Path $pierHome 'dist'
+$pessoalAssetsDir = Join-Path $pierHome 'pessoal-assets'
 $seedSrc = Join-Path $pierHome 'seed-pessoal.json'
-$seedDest = Join-Path $android 'app\src\pessoal\assets\seed.json'
+$seedDest = Join-Path $pessoalAssetsDir 'seed.json'
 $keySrc = Join-Path $pierHome 'fold\id_ed25519'
-$keyDest = Join-Path $android 'app\src\pessoal\assets\id_ed25519'
+$keyDest = Join-Path $pessoalAssetsDir 'id_ed25519'
 $debugOut = Join-Path $env:LOCALAPPDATA 'pier-dev'
 
 $perfis = if ($Perfil -eq 'ambos') { @('generico', 'pessoal') } else { @($Perfil) }
@@ -144,6 +146,9 @@ function Assert-ApkSecrets([string]$Apk, [string]$Perfil, [string]$KeySrc) {
 
 if (-not (Test-Path (Join-Path $jbr 'bin\java.exe'))) { throw "JBR do Android Studio não encontrado em $jbr" }
 if (-not (Test-Path $sdk)) { throw "SDK Android não encontrado em $sdk" }
+if ($isRelease -and -not (Test-Path (Join-Path $buildTools 'apksigner.bat'))) {
+    throw "apksigner.bat não encontrado em $buildTools"
+}
 
 # Variáveis de ambiente que o script mexe: salvar e restaurar ao sair.
 $envNames = @('GOOS', 'GOARCH', 'CGO_ENABLED', 'JAVA_HOME', 'PIER_KEYSTORE_PW')
@@ -153,6 +158,9 @@ foreach ($n in $envNames) { $envSaved[$n] = [Environment]::GetEnvironmentVariabl
 # Sobra de uma execução morta: a chave e o seed nunca ficam na pasta de assets entre builds.
 foreach ($f in @($keyDest, $seedDest)) {
     if (Test-Path $f) { Remove-Item -Force $f }
+}
+if ((Test-Path $pessoalAssetsDir) -and @(Get-ChildItem -Force -LiteralPath $pessoalAssetsDir).Count -eq 0) {
+    Remove-Item -Force -LiteralPath $pessoalAssetsDir
 }
 
 $seedCopied = $false
@@ -206,6 +214,7 @@ try {
 
     Write-Host '== 1/4 tela e motor Windows'
     & (Join-Path $PSScriptRoot 'build.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "build.ps1 falhou (código $LASTEXITCODE)" }
 
     Write-Host '== 2/4 motor Linux (arm64, amd64) em jniLibs'
     $targets = @(
@@ -243,6 +252,9 @@ try {
     # Pasta de build sempre fora do repositório e de pasta sincronizada com a nuvem.
     $gradleBuild = Join-Path $pierHome "build\gradle-$variantLower"
     $gradleArgs = @("-PpierBuildDir=$gradleBuild")
+    if ($perfis -contains 'pessoal') {
+        $gradleArgs += "-PpierPessoalAssetsDir=$pessoalAssetsDir"
+    }
     $buildOut = Join-Path $gradleBuild 'outputs\apk'
     Write-Host "== 3/4 APK $variantLower (Gradle): $($tasks -join ', ')"
     # local.properties: caminho do SDK com as barras e o dois-pontos escapados.
@@ -294,5 +306,8 @@ try {
 } finally {
     if ($seedCopied -and (Test-Path $seedDest)) { Remove-Item -Force $seedDest }
     if ($keyCopied -and (Test-Path $keyDest)) { Remove-Item -Force $keyDest }
+    if ((Test-Path $pessoalAssetsDir) -and @(Get-ChildItem -Force -LiteralPath $pessoalAssetsDir).Count -eq 0) {
+        Remove-Item -Force -LiteralPath $pessoalAssetsDir
+    }
     foreach ($n in $envNames) { [Environment]::SetEnvironmentVariable($n, $envSaved[$n]) }
 }

@@ -23,7 +23,7 @@ $unitSrc = Join-Path $root 'deploy/pier.service'
 $bin = Join-Path $motor 'pier-linux'
 
 # Guarda do -Listen: IPv4 canônico, só Tailscale (100.64.0.0/10), porta 1..65535.
-if ($Listen -notmatch '^([0-9.]+):(\d+)$') { throw "-Listen deve ser ip:porta (recebido '$Listen')" }
+if ($Listen -notmatch '^([0-9.]+):(\d+)\z') { throw "-Listen deve ser ip:porta (recebido '$Listen')" }
 $h = $Matches[1]
 $p = [long]$Matches[2]
 $ip = [ipaddress]$h
@@ -47,7 +47,7 @@ try {
     Push-Location $motor
     try {
         $env:GOOS = 'linux'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
-        go build -o pier-linux ./cmd/pier
+        go build -trimpath -o pier-linux ./cmd/pier
         if ($LASTEXITCODE -ne 0) { throw "go build linux falhou (código $LASTEXITCODE)" }
     } finally {
         Remove-Item Env:GOOS, Env:GOARCH, Env:CGO_ENABLED -ErrorAction SilentlyContinue

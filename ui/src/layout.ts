@@ -394,7 +394,7 @@ export function tokenPrompt(onSubmit: (token: string) => Promise<void>): TokenPr
   form.className = "modal";
   form.innerHTML = `
     <h2 id="token-title">Token de acesso</h2>
-    <p class="msg">Abra o link com #t=… impresso pelo servidor ou copie o conteúdo de ~/.config/pier/token.</p>
+    <p class="msg">Gere um token com pier token mint &lt;rótulo&gt; e cole abaixo.</p>
     <input type="password" name="token" aria-label="Token de acesso" autocomplete="off" spellcheck="false" required>
     <p class="msg danger line" role="alert"></p>
     <button type="submit" class="primary">Entrar</button>`;

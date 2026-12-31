@@ -22,6 +22,10 @@ providers.gradleProperty("pierBuildDir").orNull?.let { dir ->
     layout.buildDirectory.set(file(dir))
 }
 
+// Assets do perfil pessoal fora do repositório e de pastas sincronizadas com a nuvem:
+// scripts/build-apk.ps1 passa -PpierPessoalAssetsDir=%USERPROFILE%\.pier\pessoal-assets.
+val pessoalAssetsDir = providers.gradleProperty("pierPessoalAssetsDir").orNull?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "app.tilde"
     compileSdk = 35
@@ -70,8 +74,8 @@ android {
         }
     }
 
-    // Duas versões do mesmo código: genérica (sem seed) e pessoal (com o seed do build em
-    // src/pessoal/assets/seed.json, gerado pelo scripts/build-apk.ps1 e fora do git).
+    // Duas versões do mesmo código: genérica (sem seed) e pessoal (com o seed e a chave vindos de
+    // -PpierPessoalAssetsDir fora do repositório e do git, passados pelo scripts/build-apk.ps1).
     flavorDimensions += "perfil"
     productFlavors {
         create("generico") {
@@ -82,6 +86,10 @@ android {
             applicationIdSuffix = ".pessoal"
             resValue("string", "app_name", "Pier (pessoal)")
         }
+    }
+
+    if (pessoalAssetsDir != null) {
+        sourceSets.getByName("pessoal").assets.srcDirs(file(pessoalAssetsDir))
     }
 
     buildTypes {

@@ -24,6 +24,8 @@ const (
 	attachGoneWindow = 2 * time.Second  // saída inicial que conta para detectar sessão ausente
 	attachHeadMax    = 4 << 10          // bytes guardados da saída inicial
 	attachWaitExit   = 5 * time.Second  // espera do código de saída depois do fim da saída
+	minTermDim       = 1                // menor dimensão aceita para cols/rows
+	maxTermDim       = 1000             // maior dimensão aceita para cols/rows
 )
 
 // goneMarkers são os textos que o tmux escreve, no PTY, quando a sessão não existe.
@@ -75,10 +77,10 @@ func (w *wsWriter) json(ctx context.Context, v any) error {
 	return w.write(ctx, websocket.MessageText, b)
 }
 
-// parseDim lê cols ou rows da query: inteiro de 1 a 1000.
+// parseDim lê cols ou rows da query: inteiro de minTermDim a maxTermDim.
 func parseDim(s string) (int, error) {
 	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 || n > 1000 {
+	if err != nil || n < minTermDim || n > maxTermDim {
 		return 0, errors.New("dimensão inválida")
 	}
 	return n, nil
@@ -124,6 +126,13 @@ func (s *server) attach(w http.ResponseWriter, r *http.Request) {
 	alias, cmd, err := s.d.Sessions.Attach(r.Context(), wsID, sid, ignore)
 	if err != nil {
 		sessionFail(w, err)
+		return
+	}
+	select {
+	case s.attachSem <- struct{}{}:
+		defer func() { <-s.attachSem }()
+	default:
+		writeErr(w, http.StatusServiceUnavailable, "unavailable", "limite de conexões de terminal atingido")
 		return
 	}
 
@@ -185,7 +194,7 @@ func readClient(ctx context.Context, cancel context.CancelFunc, conn *websocket.
 			}
 			switch m.Type {
 			case "resize":
-				if m.Cols >= 1 && m.Rows >= 1 {
+				if m.Cols >= minTermDim && m.Cols <= maxTermDim && m.Rows >= minTermDim && m.Rows <= maxTermDim {
 					_ = stream.Resize(m.Cols, m.Rows)
 				}
 			case "ping":

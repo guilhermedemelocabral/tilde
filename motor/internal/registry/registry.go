@@ -99,12 +99,13 @@ func Parse(b []byte) (File, error) {
 // CASCmd grava o stdin no registro só se o sha256 atual for expectedSHA256.
 // Código de saída 3 significa conflito.
 func CASCmd(expectedSHA256 string) string {
-	script := "d=\"$HOME/" + StateDir + "\"; f=\"$d/sessions.json\"; mkdir -p \"$d\"\n" +
+	script := "umask 077\n" +
+		"d=\"$HOME/" + StateDir + "\"; f=\"$d/sessions.json\"; mkdir -p \"$d\" && chmod 700 \"$d\"\n" +
 		"command -v sha256sum >/dev/null || exit 4\n" +
 		"exec 9>\"$d/lock\"; flock -x 9 || exit 4\n" +
 		"cur=$(cat \"$f\" 2>/dev/null | sha256sum | cut -d' ' -f1)\n" +
-		"[ \"$cur\" = \"" + expectedSHA256 + "\" ] || exit 3\n" +
-		"cat > \"$f.tmp\" && [ -s \"$f.tmp\" ] && mv \"$f.tmp\" \"$f\""
+		"[ \"$cur\" = " + shq(expectedSHA256) + " ] || exit 3\n" +
+		"if cat > \"$f.tmp\" && [ -s \"$f.tmp\" ] && mv \"$f.tmp\" \"$f\"; then :; else rc=$?; rm -f \"$f.tmp\"; exit $rc; fi"
 	return "sh -c " + shq(script)
 }
 

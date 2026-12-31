@@ -865,9 +865,18 @@ const launchToken = "lancamento-de-teste-0123456789abcdefghijklmnop"
 func TestLaunchTokenAccepted(t *testing.T) {
 	e := newEnvWith(t, func(d *Deps) { d.LaunchToken = launchToken })
 	wantStatus(t, e.do("GET", "/api/aliases", "", launchToken), 200)
-	wantStatus(t, e.raw("GET", "/api/aliases", map[string]string{
+	// Subprotocolo WebSocket é recusado fora do upgrade de /attach (S-04).
+	wantError(t, e.raw("GET", "/api/aliases", map[string]string{
 		"Sec-WebSocket-Protocol": "pier, " + launchToken,
-	}), 200)
+	}), 401, "unauthorized")
+	// No upgrade de /attach, o token de execução no subprotocolo passa pela auth.
+	rec := e.raw("GET", "/api/workspaces/w1/sessions/00000001/attach?cols=80&rows=24", map[string]string{
+		"Upgrade":                "websocket",
+		"Sec-WebSocket-Protocol": "pier, " + launchToken,
+	})
+	if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusTooManyRequests {
+		t.Fatalf("attach WS com launchToken no subprotocolo foi barrado pela auth: %d %s", rec.Code, rec.Body.String())
+	}
 	// O token do store continua valendo ao lado do de execução.
 	wantStatus(t, e.call("GET", "/api/aliases", ""), 200)
 }
@@ -948,9 +957,13 @@ func TestLaunchTokenPassesWhileIPIsBlocked(t *testing.T) {
 	}
 	wantError(t, e.do("GET", "/api/aliases", "", "errado"), 429, "rate_limited")
 	wantStatus(t, e.do("GET", "/api/aliases", "", launchToken), 200)
-	wantStatus(t, e.raw("GET", "/api/aliases", map[string]string{
+	rec := e.raw("GET", "/api/workspaces/w1/sessions/00000001/attach?cols=80&rows=24", map[string]string{
+		"Upgrade":                "websocket",
 		"Sec-WebSocket-Protocol": "pier, " + launchToken,
-	}), 200)
+	})
+	if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusTooManyRequests {
+		t.Fatalf("attach WS com launchToken bloqueado foi barrado: %d %s", rec.Code, rec.Body.String())
+	}
 	wantError(t, e.call("GET", "/api/aliases", ""), 429, "rate_limited")
 }
 
@@ -1081,4 +1094,32 @@ func TestReconnectAliasOfflineAndNotFound(t *testing.T) {
 		t.Fatalf("forgot = %v, quer [mini]", e.forgot)
 	}
 	wantError(t, e.call("POST", "/api/aliases/nope/reconnect", ""), 404, "not_found")
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	e := newEnvWith(t, func(d *Deps) {
+		d.UI = fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
+	})
+	want := map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"X-Frame-Options":        "DENY",
+		"Referrer-Policy":        "no-referrer",
+		"Content-Security-Policy": "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+	}
+	for _, path := range []string{"/", "/api/health", "/api/aliases"} {
+		rec := e.call("GET", path, "")
+		wantStatus(t, rec, 200)
+		for k, v := range want {
+			if got := rec.Header().Get(k); got != v {
+				t.Errorf("%s header %s = %q, quer %q", path, k, got, v)
+			}
+		}
+	}
+}
+
+func TestCreateSessionDimLimit(t *testing.T) {
+	e := newEnv(t)
+	wantError(t, e.call("POST", "/api/workspaces/w1/sessions", `{"launcher":"claude","cols":1001,"rows":24}`), 400, "invalid")
+	wantError(t, e.call("POST", "/api/workspaces/w1/sessions", `{"launcher":"claude","cols":80,"rows":1001}`), 400, "invalid")
+	wantError(t, e.call("POST", "/api/workspaces/w1/sessions", `{"launcher":"claude","cols":0,"rows":24}`), 400, "invalid")
 }

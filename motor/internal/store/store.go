@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -134,6 +135,12 @@ func Open(path string) (*Store, error) {
 			return nil, lerr
 		}
 		defer unlock()
+		if st, stamp, rerr := readState(path); rerr == nil {
+			s.st, s.stamp = st, stamp
+			return s, nil
+		} else if !errors.Is(rerr, os.ErrNotExist) {
+			return nil, rerr
+		}
 		s.st = State{Version: 1, Launchers: DefaultLaunchers()}
 		if err := s.save(s.st); err != nil {
 			return nil, err
@@ -216,23 +223,52 @@ func (s *Store) Lookup(hostport string) (string, bool) {
 	return "", false
 }
 
-// lockFile cria path em modo exclusivo e devolve a função que o solta. Se outro processo
-// o segura, espera até lockWait. Um lock com mais de lockStale vem de um processo que
-// morreu no meio de um Update: é tirado do caminho.
+// lockFile cria path em modo exclusivo gravando um token único e devolve a função que
+// o solta apenas se o arquivo ainda contiver esse token. Se outro processo o segura,
+// espera até lockWait. Um lock com mais de lockStale vem de um processo que morreu no
+// meio de um Update: só é removido após rechecar token e ModTime para não apagar o lock
+// fresco de outro processo.
 func lockFile(path string) (func(), error) {
 	deadline := time.Now().Add(lockWait)
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err == nil {
-			_ = f.Close()
-			return func() { _ = os.Remove(path) }, nil
+			token := NewID() + NewID() + NewID() + NewID()
+			_, werr := f.WriteString(token)
+			cerr := f.Close()
+			if werr != nil || cerr != nil {
+				_ = os.Remove(path)
+				if werr != nil {
+					return nil, werr
+				}
+				return nil, cerr
+			}
+			return func() {
+				if cur, rerr := os.ReadFile(path); rerr == nil && string(cur) == token {
+					_ = os.Remove(path)
+				}
+			}, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}
 		if fi, serr := os.Stat(path); serr == nil && time.Since(fi.ModTime()) > lockStale {
-			_ = os.Remove(path)
-			continue
+			removed := false
+			staleTok, rerr := os.ReadFile(path)
+			if rerr == nil {
+				if fi2, serr2 := os.Stat(path); serr2 == nil && fi2.ModTime().Equal(fi.ModTime()) && time.Since(fi2.ModTime()) > lockStale {
+					if curTok, rerr2 := os.ReadFile(path); rerr2 == nil && string(curTok) == string(staleTok) {
+						if fi3, serr3 := os.Stat(path); serr3 == nil && fi3.ModTime().Equal(fi.ModTime()) {
+							if rmErr := os.Remove(path); rmErr == nil {
+								removed = true
+							}
+						}
+					}
+				}
+			}
+			if removed {
+				continue
+			}
 		}
 		if time.Now().After(deadline) {
 			return nil, fmt.Errorf("state.json ocupado: lock %s", path)
@@ -241,17 +277,21 @@ func lockFile(path string) (func(), error) {
 	}
 }
 
-// save grava em path+".tmp" com fsync e troca pelo arquivo final. Se qualquer passo
-// falha, o temporário é removido. No Windows, os.Rename substitui o arquivo existente;
-// um leitor que tem o arquivo aberto pode atrasar a troca, por isso há novas tentativas.
-// Quem chama segura o lock de arquivo (Open e Update).
+// save grava em arquivo temporário único no mesmo diretório, com fsync e troca pelo
+// arquivo final. Se qualquer passo falha, o temporário é removido. No Windows, os.Rename
+// substitui o arquivo existente; um leitor que tem o arquivo aberto pode atrasar a troca,
+// por isso há novas tentativas. Quem chama segura o lock de arquivo (Open e Update).
 func (s *Store) save(st State) error {
 	data, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := writeSynced(tmp, data); err != nil {
+	f, err := os.CreateTemp(filepath.Dir(s.path), filepath.Base(s.path)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	if err := writeSyncedFile(f, data); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
@@ -268,12 +308,9 @@ func (s *Store) save(st State) error {
 	return nil
 }
 
-// writeSynced grava data em path e força o disco antes de devolver.
-func writeSynced(path string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
+// writeSyncedFile garante permissão 0600, grava data em f, força o disco e fecha f.
+func writeSyncedFile(f *os.File, data []byte) error {
+	_ = f.Chmod(0o600)
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		return err

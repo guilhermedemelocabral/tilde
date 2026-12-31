@@ -74,12 +74,13 @@ func TestParseEmpty(t *testing.T) {
 }
 
 func TestCASCmd(t *testing.T) {
-	want := `sh -c 'd="$HOME/.local/state/pier"; f="$d/sessions.json"; mkdir -p "$d"
+	want := `sh -c 'umask 077
+d="$HOME/.local/state/pier"; f="$d/sessions.json"; mkdir -p "$d" && chmod 700 "$d"
 command -v sha256sum >/dev/null || exit 4
 exec 9>"$d/lock"; flock -x 9 || exit 4
 cur=$(cat "$f" 2>/dev/null | sha256sum | cut -d'\'' '\'' -f1)
-[ "$cur" = "0123456789abcdef" ] || exit 3
-cat > "$f.tmp" && [ -s "$f.tmp" ] && mv "$f.tmp" "$f"'`
+[ "$cur" = '\''0123456789abcdef'\'' ] || exit 3
+if cat > "$f.tmp" && [ -s "$f.tmp" ] && mv "$f.tmp" "$f"; then :; else rc=$?; rm -f "$f.tmp"; exit $rc; fi'`
 	eq(t, CASCmd("0123456789abcdef"), want)
 }
 
