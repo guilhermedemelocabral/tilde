@@ -53,7 +53,7 @@ describe("archiveTask", () => {
     expect([...t.arch.hiddenTasks()]).toEqual(["w1/s1"]);
     expect(t.calls).toEqual([]);
     expect(t.shown).toHaveLength(1);
-    expect(t.shown[0].text).toBe("Arquivada: Revisar PR");
+    expect(t.shown[0].text).toBe("Arquivada: Revisar PR · vps");
     expect(t.shown[0].opts.action?.label).toBe("Desfazer");
     await vi.advanceTimersByTimeAsync(4999);
     expect(t.calls).toEqual([]);

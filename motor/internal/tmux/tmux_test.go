@@ -358,3 +358,67 @@ func TestParseTitlesEmpty(t *testing.T) {
 		t.Fatalf("ParseTitles(nil) = %v, quer mapa vazio não nulo", got)
 	}
 }
+
+func TestValidExternalName(t *testing.T) {
+	valid := []string{"dev", "work_1", "api.v2", "my-session-3", "A"}
+	for _, n := range valid {
+		if !ValidExternalName(n) {
+			t.Errorf("ValidExternalName(%q) = false, quer true", n)
+		}
+	}
+	invalid := []string{
+		"",
+		"-flag",
+		"pier-abc123",
+		"pier-",
+		"a b",
+		"a;id",
+		"a$(id)",
+		"a/b",
+		"a|b",
+		strings.Repeat("a", 129),
+	}
+	for _, n := range invalid {
+		if ValidExternalName(n) {
+			t.Errorf("ValidExternalName(%q) = true, quer false", n)
+		}
+	}
+}
+
+func TestExternalListAndAttachCmd(t *testing.T) {
+	eq(t, ExternalListCmd(), `tmux list-sessions -F '#{session_name}|#{session_activity}|#{session_windows}|#{pane_current_command}|#{pane_current_path}' 2>/dev/null || true`)
+	if strings.Contains(ExternalListCmd(), "-L pier") {
+		t.Fatal("ExternalListCmd não deve usar -L pier")
+	}
+	eq(t, AttachExternalCmd("dev.1"), `exec tmux -u attach-session -t '=dev.1'`)
+	if strings.Contains(AttachExternalCmd("dev.1"), "-L pier") {
+		t.Fatal("AttachExternalCmd não deve usar -L pier")
+	}
+}
+
+func TestParseExternalList(t *testing.T) {
+	out := []byte(strings.Join([]string{
+		"dev|1793557513|2|zsh|/home/u/proj|pipe",
+		"pier-ab12|1793557513|1|claude|/home/u",
+		"-bad|1793557513|1|sh|/tmp",
+		"bad;rm|1793557513|1|sh|/tmp",
+		"badts|nope|1|sh|/tmp",
+		"badwins|1793557513|-1|sh|/tmp",
+		"incomplete|1793557513|1|sh",
+		"ops_2|1793557600|3|htop|/srv/app\r",
+		"",
+	}, "\n"))
+	got := ParseExternalList(out)
+	if len(got) != 2 {
+		t.Fatalf("ParseExternalList() = %+v, quer 2 entradas", got)
+	}
+	if got[0].Name != "dev" || got[0].Windows != 2 || got[0].Command != "zsh" || got[0].Path != "/home/u/proj|pipe" || got[0].Activity.Unix() != 1793557513 {
+		t.Fatalf("got[0] = %+v", got[0])
+	}
+	if got[1].Name != "ops_2" || got[1].Windows != 3 || got[1].Command != "htop" || got[1].Path != "/srv/app" {
+		t.Fatalf("got[1] = %+v", got[1])
+	}
+	if empty := ParseExternalList(nil); empty == nil || len(empty) != 0 {
+		t.Fatalf("ParseExternalList(nil) = %v, quer slice vazio não nulo", empty)
+	}
+}

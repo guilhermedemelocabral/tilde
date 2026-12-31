@@ -5,6 +5,7 @@ package tmux
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -241,4 +242,67 @@ func ParseTitles(out []byte) map[string]PaneTitle {
 		res[parts[0]] = PaneTitle{Host: parts[1], HostShort: parts[2], Title: parts[3]}
 	}
 	return res
+}
+
+// ExternalSession representa uma sessão tmux do servidor padrão do usuário (fora do socket pier).
+type ExternalSession struct {
+	Name     string    `json:"name"`
+	Activity time.Time `json:"activity"`
+	Windows  int       `json:"windows"`
+	Command  string    `json:"command"`
+	Path     string    `json:"path"`
+}
+
+var externalNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
+// ValidExternalName valida o nome de uma sessão tmux externa.
+// Rejeita nomes vazios, fora do padrão seguro, iniciados por "-" ou com o prefixo "pier-".
+func ValidExternalName(name string) bool {
+	return externalNameRe.MatchString(name) && !strings.HasPrefix(name, "-") && !strings.HasPrefix(name, prefix)
+}
+
+// ExternalListCmd lista sessões do socket padrão do tmux (read-only, sem -L pier).
+func ExternalListCmd() string {
+	return `tmux list-sessions -F '#{session_name}|#{session_activity}|#{session_windows}|#{pane_current_command}|#{pane_current_path}' 2>/dev/null || true`
+}
+
+// ParseExternalList lê a saída de ExternalListCmd. Ignora sessões "pier-" e linhas inválidas.
+func ParseExternalList(out []byte) []ExternalSession {
+	res := []ExternalSession{}
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			continue
+		}
+		// O caminho vem por último: pode conter "|".
+		parts := strings.SplitN(line, "|", 5)
+		if len(parts) != 5 || !ValidExternalName(parts[0]) {
+			continue
+		}
+		ts, err := strconv.ParseInt(parts[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		wins, err := strconv.Atoi(parts[2])
+		if err != nil || wins < 0 {
+			continue
+		}
+		var act time.Time
+		if ts > 0 {
+			act = time.Unix(ts, 0).UTC()
+		}
+		res = append(res, ExternalSession{
+			Name:     parts[0],
+			Activity: act,
+			Windows:  wins,
+			Command:  parts[3],
+			Path:     parts[4],
+		})
+	}
+	return res
+}
+
+// AttachExternalCmd anexa ao socket padrão do tmux (sem -L pier) na sessão informada.
+func AttachExternalCmd(name string) string {
+	return "exec tmux -u attach-session -t " + Shq("="+name)
 }

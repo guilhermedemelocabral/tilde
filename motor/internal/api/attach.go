@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"pier/internal/hosts"
+	"pier/internal/tmux"
 )
 
 const (
@@ -128,6 +129,32 @@ func (s *server) attach(w http.ResponseWriter, r *http.Request) {
 		sessionFail(w, err)
 		return
 	}
+	s.serveAttachStream(w, r, alias, cmd, cols, rows)
+}
+
+// attachExternal abre uma sessão tmux externa (socket padrão) por WebSocket.
+func (s *server) attachExternal(w http.ResponseWriter, r *http.Request) {
+	alias, session := r.PathValue("name"), r.PathValue("session")
+	cols, errC := parseDim(r.URL.Query().Get("cols"))
+	rows, errR := parseDim(r.URL.Query().Get("rows"))
+	if errC != nil || errR != nil {
+		fail(w, badRequest("cols e rows precisam ser inteiros de 1 a 1000"))
+		return
+	}
+	if !tmux.ValidExternalName(session) {
+		fail(w, badRequest("nome de sessão inválido"))
+		return
+	}
+	resolvedAlias, cmd, err := s.d.Sessions.AttachExternal(r.Context(), alias, session)
+	if err != nil {
+		sessionFail(w, err)
+		return
+	}
+	s.serveAttachStream(w, r, resolvedAlias, cmd, cols, rows)
+}
+
+// serveAttachStream adquire o semáforo de conexões, faz o upgrade WebSocket e liga o stream.
+func (s *server) serveAttachStream(w http.ResponseWriter, r *http.Request, alias, cmd string, cols, rows int) {
 	select {
 	case s.attachSem <- struct{}{}:
 		defer func() { <-s.attachSem }()

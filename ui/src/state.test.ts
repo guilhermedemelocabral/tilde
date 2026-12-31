@@ -2,8 +2,11 @@ import { describe, expect, test } from "vitest";
 import {
   closeTab,
   defaultSidebarOpen,
+  externalAlias,
+  isExternalTab,
   keepsTab,
   load,
+  makeExternalTab,
   openTab,
   pruneFromViews,
   pruneSets,
@@ -221,5 +224,32 @@ describe("startOnWall", () => {
     expect(startOnWall(1, true)).toBe(false);
     expect(startOnWall(0, false)).toBe(false);
     expect(startOnWall(2, false)).toBe(false);
+  });
+});
+
+describe("abas externas (tmux fora do Tilde)", () => {
+  test("helpers identificam e extraem o alias corretamente", () => {
+    const ext = makeExternalTab("vps", "deploy");
+    expect(ext).toEqual({ wsId: "ext:vps", sid: "deploy" });
+    expect(isExternalTab(ext)).toBe(true);
+    expect(externalAlias(ext)).toBe("vps");
+    expect(isExternalTab(t("w1", "s1"))).toBe(false);
+  });
+
+  test("pruneFromViews preserva externa presente em machines[].external ou máquina offline", () => {
+    const s = base([makeExternalTab("vps", "live"), makeExternalTab("vps", "gone"), makeExternalTab("mini", "keep"), makeExternalTab("del", "x")], 0);
+    const machines = [
+      { alias: "vps", error: "", external: [{ name: "live" }] },
+      { alias: "mini", error: "timeout" },
+    ];
+    const out = pruneFromViews(s, [], machines);
+    expect(out.tabs).toEqual([makeExternalTab("vps", "live"), makeExternalTab("mini", "keep")]);
+    expect(out.active).toBe(0);
+  });
+
+  test("sem machines, pruneFromViews descarta abas externas", () => {
+    const s = base([makeExternalTab("vps", "live"), t("w1", "s1")], 0);
+    const views = [{ workspace: { id: "w1" }, sessions: [{ id: "s1", workspaceId: "w1" }], error: "" }];
+    expect(pruneFromViews(s, views).tabs).toEqual([t("w1", "s1")]);
   });
 });

@@ -30,6 +30,11 @@ export function tileFromHit(hit: Element | null): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
+// Abas de sessões tmux externas ("ext:<alias>") não podem ir para o Mural.
+export function canDragTab(ws: string | undefined, sid: string | undefined): ws is string {
+  return !!ws && sid !== undefined && !ws.startsWith("ext:");
+}
+
 export interface DragOpts {
   sources: HTMLElement[]; // [layout.tabStrip, layout.wsList], por delegação
   enabled(): boolean; // mural na tela, sem ampliar, sem editor
@@ -64,8 +69,8 @@ export function wireDrag(opts: DragOpts): void {
       if (excluded && src.contains(excluded)) return null;
       const ws = src.dataset.ws;
       const sid = src.dataset.sid;
-      if (!ws || sid === undefined) return null;
-      return { data: { wsId: ws, sid }, node: src };
+      if (!canDragTab(ws, sid)) return null;
+      return { data: { wsId: ws, sid: sid! }, node: src };
     },
     begin(t) {
       ghost = document.createElement("div");

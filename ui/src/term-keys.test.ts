@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { EMPTY_HINT, EXIT_CHORD, EXIT_DESCRIPTION, ZOOM_HINT, termKeyAction, type KeyLike } from "./term-keys";
+import { appShortcut, EMPTY_HINT, EXIT_CHORD, EXIT_DESCRIPTION, ZOOM_HINT, termKeyAction, type KeyLike } from "./term-keys";
 
 const key = (over: Partial<KeyLike> = {}): KeyLike => ({ type: "keydown", key: "M", ctrlKey: true, shiftKey: true, altKey: false, metaKey: false, ...over });
 
@@ -87,5 +87,51 @@ describe("textos do atalho", () => {
   test("a dica do estado vazio diz o acorde e o que ele faz", () => {
     expect(EMPTY_HINT).toBe("No terminal, Ctrl+Shift+M devolve o teclado ao menu.");
     expect(EMPTY_HINT).toContain(EXIT_CHORD);
+  });
+});
+
+describe("appShortcut: atalhos globais dentro e fora do terminal", () => {
+  const k = (over: Partial<KeyLike> = {}): KeyLike => ({ type: "keydown", key: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...over });
+
+  test("Ctrl+Shift+K e Alt+K abrem o quick-switcher", () => {
+    expect(appShortcut(k({ key: "K", ctrlKey: true, shiftKey: true }))).toEqual({ kind: "quick-switch" });
+    expect(appShortcut(k({ key: "k", ctrlKey: true, shiftKey: true }))).toEqual({ kind: "quick-switch" });
+    expect(appShortcut(k({ key: "k", altKey: true }))).toEqual({ kind: "quick-switch" });
+    expect(appShortcut(k({ key: "K", altKey: true }))).toEqual({ kind: "quick-switch" });
+  });
+
+  test("Alt+1..Alt+9 trocam abas por índice 0..8", () => {
+    expect(appShortcut(k({ key: "1", altKey: true }))).toEqual({ kind: "tab", index: 0 });
+    expect(appShortcut(k({ key: "5", altKey: true }))).toEqual({ kind: "tab", index: 4 });
+    expect(appShortcut(k({ key: "9", altKey: true }))).toEqual({ kind: "tab", index: 8 });
+  });
+
+  test("Alt+0 e Alt+M alternam Mural", () => {
+    expect(appShortcut(k({ key: "0", altKey: true }))).toEqual({ kind: "wall" });
+    expect(appShortcut(k({ key: "m", altKey: true }))).toEqual({ kind: "wall" });
+    expect(appShortcut(k({ key: "M", altKey: true }))).toEqual({ kind: "wall" });
+  });
+
+  test("navegação e ações com Alt", () => {
+    expect(appShortcut(k({ key: "[", altKey: true }))).toEqual({ kind: "tab-prev" });
+    expect(appShortcut(k({ key: "]", altKey: true }))).toEqual({ kind: "tab-next" });
+    expect(appShortcut(k({ key: "n", altKey: true }))).toEqual({ kind: "new-task" });
+    expect(appShortcut(k({ key: "t", altKey: true }))).toEqual({ kind: "new-here" });
+    expect(appShortcut(k({ key: "w", altKey: true }))).toEqual({ kind: "close-tab" });
+    expect(appShortcut(k({ key: "/", altKey: true }))).toEqual({ kind: "search" });
+    expect(appShortcut(k({ key: "u", altKey: true }))).toEqual({ kind: "next-waiting" });
+  });
+
+  test("não interfere em readline/bash nem quando Meta/Ctrl/Shift estão errados", () => {
+    for (const ch of ["b", "f", "d"]) {
+      expect(appShortcut(k({ key: ch, altKey: true }))).toBeNull();
+    }
+    for (const ch of ["k", "c", "w", "r"]) {
+      expect(appShortcut(k({ key: ch, ctrlKey: true }))).toBeNull();
+    }
+    expect(appShortcut(k({ key: "k", altKey: true, metaKey: true }))).toBeNull();
+    expect(appShortcut(k({ key: "k", altKey: true, ctrlKey: true }))).toBeNull();
+    expect(appShortcut(k({ key: "1", altKey: true, shiftKey: true }))).toBeNull();
+    expect(appShortcut(k({ key: "n", altKey: true, metaKey: true }))).toBeNull();
   });
 });

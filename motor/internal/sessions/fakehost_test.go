@@ -71,8 +71,9 @@ type fakeMachine struct {
 	err            error                // erro de conexão devolvido por todo comando
 	log            []string             // comandos recebidos, em ordem
 	sent           map[string][]string  // texto enviado por send-keys, por sessão tmux
-	junk           string               // linhas extras no fim dos checksums (máquina estranha)
-	noHash         bool                 // sem seção de checksums
+	junk           string                 // linhas extras no fim dos checksums (máquina estranha)
+	noHash         bool                   // sem seção de checksums
+	external       []tmux.ExternalSession // sessões tmux externas (socket padrão)
 	snapRead       chan struct{}        // recebe um aviso logo depois que SnapshotCmd leu (teste de corrida)
 	beforeCAS      func(m *fakeMachine) // roda uma vez, dentro da máquina, antes da próxima gravação (corrida)
 	snapGate       chan struct{}        // se não nil, SnapshotCmd espera ser liberado depois de ler
@@ -192,6 +193,10 @@ func (m *fakeMachine) snapshot() []byte {
 	short, _, _ := strings.Cut(m.host, ".")
 	for _, n := range names {
 		fmt.Fprintf(&b, "%s %s %s %s\n", n, m.host, short, m.panes[n].title)
+	}
+	b.WriteString("\n" + extMarker + "\n")
+	for _, ex := range m.external {
+		fmt.Fprintf(&b, "%s|%d|%d|%s|%s\n", ex.Name, ex.Activity.Unix(), ex.Windows, ex.Command, ex.Path)
 	}
 	return b.Bytes()
 }

@@ -156,6 +156,10 @@ export function openSessionMenu(v: WorkspaceView, j: number, s: Session, a: Acti
     a.refresh();
   };
   return openChoices(sessionTitle(v, s), () => [
+    {
+      label: "Novo terminal nesta pasta",
+      run: () => newTerminal(v.workspace, a, false, ""),
+    },
     { label: "Subir", disabled: j === 0, run: after(() => moveSession(wsId, s.id, -1)) },
     { label: "Descer", disabled: j === v.sessions.length - 1, run: after(() => moveSession(wsId, s.id, 1)) },
     {

@@ -17,6 +17,7 @@ import (
 	"pier/internal/dirs"
 	"pier/internal/hosts"
 	"pier/internal/sessions"
+	"pier/internal/sshcfg"
 	"pier/internal/sshx"
 	"pier/internal/store"
 )
@@ -41,6 +42,8 @@ type SessionsAPI interface {
 	// SetTitle dá à sessão um título à mão; "" volta ao automático.
 	SetTitle(ctx context.Context, wsID, id, title string) error
 	Attach(ctx context.Context, wsID, id string, ignoreSize bool) (alias, cmd string, err error)
+	// AttachExternal devolve o alias e o comando para anexar a uma sessão tmux externa.
+	AttachExternal(ctx context.Context, alias, name string) (string, string, error)
 	// Invalidate descarta a listagem em cache: as rotas de máquinas mudam o que ela mostra.
 	Invalidate()
 }
@@ -54,9 +57,10 @@ type Deps struct {
 	Sessions    SessionsAPI
 	Test        func(ctx context.Context, t sshx.Target) sshx.TestResult
 	DirCheck    func(ctx context.Context, alias, dir string) error                   // `test -d <Shq(dir)>`
-	ListDirs    func(ctx context.Context, alias, path string) (dirs.Listing, error)  // dirs.List sobre o pool: subpastas de um caminho remoto
-	SaveImage   func(ctx context.Context, alias string, data []byte) (string, error) // images.Save sobre o pool: caminho absoluto na máquina
-	Attach      func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error)
+	ListDirs      func(ctx context.Context, alias, path string) (dirs.Listing, error)  // dirs.List sobre o pool: subpastas de um caminho remoto
+	SaveImage     func(ctx context.Context, alias string, data []byte) (string, error) // images.Save sobre o pool: caminho absoluto na máquina
+	ReadSSHConfig func() ([]sshcfg.Entry, error)                                       // lê ~/.ssh/config (sem chaves nem diretivas externas)
+	Attach        func(ctx context.Context, alias, cmd string, cols, rows int) (hosts.Stream, error)
 	Forget      func(alias string)
 	UI          fs.FS
 	Limiter     *auth.Limiter
@@ -114,12 +118,14 @@ func (s *server) routes() {
 	m.HandleFunc("GET /api/health", s.health)
 	m.HandleFunc("GET /api/pubkey", s.pubkey)
 	m.HandleFunc("GET /api/aliases", s.listAliases)
+	m.HandleFunc("GET /api/ssh-config", s.listSSHConfig)
 	m.HandleFunc("POST /api/aliases", s.createAlias)
 	m.HandleFunc("POST /api/aliases/test", s.testAlias)
 	m.HandleFunc("DELETE /api/aliases/{name}", s.deleteAlias)
 	m.HandleFunc("POST /api/aliases/{name}/move", s.moveAlias)
 	m.HandleFunc("POST /api/aliases/{name}/reconnect", s.reconnectAlias)
 	m.HandleFunc("GET /api/aliases/{name}/dirs", s.listDirs)
+	m.HandleFunc("GET /api/aliases/{name}/tmux/{session}/attach", s.attachExternal)
 	m.HandleFunc("GET /api/hostkeys", s.listHostKeys)
 	m.HandleFunc("POST /api/hostkeys", s.putHostKey)
 	m.HandleFunc("DELETE /api/hostkeys/{hostport}", s.deleteHostKey)
@@ -277,7 +283,7 @@ func fail(w http.ResponseWriter, err error) {
 // sessionFail traduz os erros do serviço de sessões.
 func sessionFail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, sessions.ErrUnknownLauncher), errors.Is(err, sessions.ErrInvalidMove):
+	case errors.Is(err, sessions.ErrUnknownLauncher), errors.Is(err, sessions.ErrInvalidMove), errors.Is(err, sessions.ErrInvalidName):
 		writeErr(w, http.StatusBadRequest, "invalid", err.Error())
 	case errors.Is(err, sessions.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "not_found", err.Error())

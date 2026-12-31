@@ -1,11 +1,11 @@
 // Faixa de abas no topo: ícone de estado, título da tarefa, a máquina em cinza e × (fecha a aba, não encerra a sessão).
 // A primeira aba é a Mural (só na web larga): ícone 2×2, sem ×.
-import type { WorkspaceView } from "./api";
+import type { Machine, WorkspaceView } from "./api";
 import { h } from "./dom";
 import { stateIcon } from "./icons";
 import type { Layout } from "./layout";
 import { openSessionMenu, type Actions } from "./session-dialogs";
-import type { UIState } from "./state";
+import { isExternalTab, type UIState } from "./state";
 import { miniIcon } from "./wall";
 import { activeTabKey, findSession, revealScroll, tabInfo, tabsKey, tabsOverflow } from "./view";
 
@@ -23,9 +23,9 @@ let lastActive = "";
 // dela na pasta e o comando mudam sem mudar a chave da faixa), como o taskNow do menu.
 let liveViews: WorkspaceView[] = [];
 
-export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Actions, wall: WallTab | null = null): void {
+export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Actions, wall: WallTab | null = null, machines: Machine[] = []): void {
   liveViews = views;
-  const key = tabsKey(s, views, wall ? wall.shown : null);
+  const key = tabsKey(s, views, wall ? wall.shown : null, machines);
   if (key === lastKey) return;
   lastKey = key;
   const tabs: HTMLElement[] = [];
@@ -48,13 +48,14 @@ export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Act
     );
   }
   s.tabs.forEach((t, i) => {
-    const info = tabInfo(views, t);
+    const info = tabInfo(views, t, machines);
     const on = i === s.active && !wall?.shown;
-    const found = findSession(views, t);
+    const ext = isExternalTab(t);
+    const found = ext ? null : findSession(views, t);
     tabs.push(
       h(
         "div",
-        { cls: on ? "tab on" : "tab", attrs: { "data-ws": t.wsId, "data-sid": t.sid } },
+        { cls: on ? "tab on" : "tab", ...(ext ? {} : { attrs: { "data-ws": t.wsId, "data-sid": t.sid } }) },
         h(
           "button",
           {
@@ -68,6 +69,7 @@ export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Act
           info.machine !== "" ? h("span", { cls: "tab-machine", text: info.machine }) : null,
         ),
         // As ações da tarefa na própria aba: a ação perto do objeto, não a 240 px dele.
+        // Abas externas (tmux fora do Tilde) não ganham ações destrutivas (⋯).
         found
           ? h("button", {
               cls: "tab-menu",

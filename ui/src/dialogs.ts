@@ -99,7 +99,7 @@ export function aliasForm(opts: AliasFormOpts): HTMLElement {
   const addrInput = h("input", {
     attrs: {
       type: "text",
-      placeholder: "ssh://usuario@host:porta",
+      placeholder: "usuario@host ou ssh://usuario@host:porta",
       autocomplete: "off",
       spellcheck: "false",
       autocapitalize: "off",
@@ -162,7 +162,7 @@ export function aliasForm(opts: AliasFormOpts): HTMLElement {
     const uri = addrInput.value.trim();
     formErr.textContent = "";
     if (!uri) {
-      setStatus("Informe o endereço ssh://usuario@host:porta", "danger");
+      setStatus("Informe usuario@host ou ssh://usuario@host:porta", "danger");
       return;
     }
     testBtn.disabled = true;

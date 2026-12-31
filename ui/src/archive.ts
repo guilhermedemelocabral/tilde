@@ -97,7 +97,7 @@ export function createArchive(deps: ArchiveDeps): Archive {
       queue.schedule(key, send);
       toasts.set(
         key,
-        deps.toast(`Arquivada: ${label}`, {
+        deps.toast(`Arquivada: ${label} · ${v.workspace.alias}`, {
           action: {
             label: "Desfazer",
             run: () => {

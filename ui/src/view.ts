@@ -1,6 +1,6 @@
 // Funções puras das telas de sessões: contagens, rótulos e passos dos seletores.
-import type { Tab, UIState } from "./state";
-import type { Session, WorkspaceView } from "./api";
+import { externalAlias, isExternalTab, type Tab, type UIState } from "./state";
+import type { Machine, Session, WorkspaceView } from "./api";
 import type { SessionState as IconState } from "./icons";
 
 const ICON_STATES: readonly string[] = ["working", "waiting", "shell", "interrupted", "offline"];
@@ -26,7 +26,12 @@ export function sessionTitle(v: WorkspaceView, s: Session): string {
 }
 
 // Título, ícone e máquina de uma aba. Sessão sem linha na lista (workspace offline) mostra o ícone de offline.
-export function tabInfo(views: WorkspaceView[], t: Tab): TabInfo {
+export function tabInfo(views: WorkspaceView[], t: Tab, machines: Machine[] = []): TabInfo {
+  if (isExternalTab(t)) {
+    const alias = externalAlias(t);
+    const m = machines.find((x) => x.alias === alias);
+    return { title: t.sid, state: m?.error ? "offline" : "shell", machine: alias };
+  }
   const v = views.find((x) => x.workspace.id === t.wsId);
   if (!v) return { title: "Tarefa indisponível", state: "offline", machine: "" };
   const machine = v.workspace.alias;
@@ -58,8 +63,11 @@ export function taskCounts(views: WorkspaceView[]): { tasks: number; machines: n
   return { tasks, machines: withTasks.size };
 }
 
-// Texto da tela sem aba aberta. Com tarefas, diz quantas e onde; sem nenhuma, convida a começar uma.
-export function emptyStateText(tasks: number, machines: number): { title: string; body: string } {
+// Texto da tela sem aba aberta. Sem máquinas, orienta a adicionar/importar; com tarefas, diz quantas e onde.
+export function emptyStateText(tasks: number, machines: number, hasMachines = true): { title: string; body: string } {
+  if (!hasMachines) {
+    return { title: "Nenhuma máquina cadastrada", body: "Adicione uma máquina SSH ou importe do ~/.ssh/config para começar." };
+  }
   const title = "Nenhuma tarefa aberta";
   if (tasks <= 0) return { title, body: "Toque em + para começar uma tarefa num projeto." };
   const t = tasks === 1 ? "1 tarefa" : `${tasks} tarefas`;
@@ -100,8 +108,8 @@ export class Generation {
 
 // Chave de repintura da faixa de abas: só muda quando abas, ativa, título, estado ou a aba Mural mudam.
 // wall: null sem a aba Mural (fora da web larga); true/false com ela, conforme está na tela.
-export function tabsKey(s: UIState, views: WorkspaceView[], wall: boolean | null = null): string {
-  return JSON.stringify({ active: s.active, tabs: s.tabs.map((t) => ({ ...t, ...tabInfo(views, t) })), wall });
+export function tabsKey(s: UIState, views: WorkspaceView[], wall: boolean | null = null, machines: Machine[] = []): string {
+  return JSON.stringify({ active: s.active, tabs: s.tabs.map((t) => ({ ...t, ...tabInfo(views, t, machines) })), wall });
 }
 
 // Quem está na tela da faixa de abas: "wall" com o Mural, o id da aba ativa, ou "". O sufixo marca a lista ainda

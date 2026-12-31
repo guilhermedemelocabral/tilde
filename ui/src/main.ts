@@ -6,14 +6,15 @@ import { h } from "./dom";
 import { machineIssue } from "./forms";
 import { banner, mountLayout, openShortcutsDialog, renderMenuBadge, renderState, tokenPrompt } from "./layout";
 import { onDemand, single } from "./lazy";
-import { createPoller } from "./poll";
+import { createPoller, POLL_MS } from "./poll";
 import { createHarnessBar, guardActive, harnessInput, harnessLaunchers, promptReady } from "./harness";
 import { loadKeybarMode } from "./keybar";
 import { openNewTask } from "./new-task-dialog";
+import { openQuickSwitcher, type SwitcherAction } from "./quick-switcher";
 import { pageTitle, waitingCount } from "./page-title";
 import { clip, resumeFor } from "./risk";
 import { confirmDialog, openChoices } from "./choices";
-import { openInterruptedDialog, openSessionMenu, type Actions } from "./session-dialogs";
+import { newTerminal, openInterruptedDialog, openSessionMenu, type Actions } from "./session-dialogs";
 import { mountToasts, showToast } from "./toast";
 import { wireMenuKeys } from "./menu-nav";
 import { renderSidebar, runMove, wireRowPress } from "./sidebar";
@@ -24,8 +25,9 @@ import { wireTreeDrag, type TreeLevel } from "./tree-drag";
 import { renderTabs } from "./tabs";
 import { takeLaunchToken } from "./launch";
 import { createTerminalPane } from "./terminal";
+import { appShortcut, type AppShortcut } from "./term-keys";
 import { followVisualViewport } from "./viewport";
-import { closeTab as closeTabState, defaultSidebarOpen, load, NARROW_PX, openTab, pruneFromViews, sameState, save, startOnWall, wallAllowed, type Tab, type UIState } from "./state";
+import { closeTab as closeTabState, defaultSidebarOpen, isExternalTab, load, NARROW_PX, openTab, pruneFromViews, sameState, save, startOnWall, wallAllowed, type Tab, type UIState } from "./state";
 import { emptyStateText, findSession, Generation, hideTasks, sessionTitle, tabInfo, taskCounts } from "./view";
 import { createWall } from "./wall";
 import { wireDrag } from "./wall-input";
@@ -110,7 +112,7 @@ const shownTab = (): Tab | null => (wallOn() ? wall.zoomed() : ui.tabs[ui.active
 function emptyContent(): { title: string; body: string } | null {
   if (!listed) return null;
   const n = taskCounts(views);
-  return emptyStateText(n.tasks, n.machines);
+  return emptyStateText(n.tasks, n.machines, machines.length > 0);
 }
 
 // Sessão de uma aba (null se a aba é nula ou a sessão sumiu da lista).
@@ -166,45 +168,78 @@ function renderEmptyActions(live: WorkspaceView[], waiting: number, wallReady: b
     return;
   }
   const cand = firstCandidateTab(live);
-  const key = JSON.stringify([cand?.tab.wsId ?? "", cand?.tab.sid ?? "", cand?.waiting ?? false, waiting > 0, ui.sidebarOpen, wallReady]);
+  const key = JSON.stringify([machines.length === 0, views.length === 0, cand?.tab.wsId ?? "", cand?.tab.sid ?? "", cand?.waiting ?? false, waiting > 0, ui.sidebarOpen, wallReady]);
   if (key === emptyActKey) return;
   emptyActKey = key;
-  const btns: HTMLElement[] = [
-    h("button", {
-      cls: "btn primary",
-      text: "Nova tarefa",
-      attrs: { type: "button" },
-      on: { click: () => openTaskPicker(false) },
-    }),
-  ];
-  if (cand !== null) {
+  const btns: HTMLElement[] = [];
+  if (machines.length === 0) {
     btns.push(
       h("button", {
-        cls: "btn",
-        text: cand.waiting ? "Ver tarefa esperando" : "Abrir tarefa",
+        cls: "btn primary",
+        text: "Adicionar máquina",
         attrs: { type: "button" },
-        on: { click: () => actions.openSession(cand.tab, false) },
+        on: { click: () => void openSettingsPanel({ expand: "machines", autoAdd: true }) },
       }),
-    );
-  }
-  if (!ui.sidebarOpen) {
-    btns.push(
       h("button", {
         cls: "btn",
-        text: "Abrir menu",
+        text: "Importar do ~/.ssh/config",
         attrs: { type: "button" },
-        on: { click: () => update({ ...ui, sidebarOpen: true }) },
+        on: { click: () => void openSettingsPanel({ expand: "machines", autoImport: true }) },
       }),
     );
-  } else if (wallReady) {
+  } else if (views.length === 0) {
     btns.push(
       h("button", {
-        cls: "btn",
-        text: "Abrir Mural",
+        cls: "btn primary",
+        text: "Adicionar projeto…",
         attrs: { type: "button" },
-        on: { click: () => update({ ...ui, wall: true }) },
+        on: { click: () => void pickFolder(() => refresh()) },
+      }),
+      h("button", {
+        cls: "btn",
+        text: "Configurações",
+        attrs: { type: "button" },
+        on: { click: () => void openSettingsPanel() },
       }),
     );
+  } else {
+    btns.push(
+      h("button", {
+        cls: "btn primary",
+        text: "Nova tarefa",
+        attrs: { type: "button" },
+        on: { click: () => openTaskPicker(false) },
+      }),
+    );
+    if (cand !== null) {
+      btns.push(
+        h("button", {
+          cls: "btn",
+          text: cand.waiting ? "Ver tarefa esperando" : "Abrir tarefa",
+          attrs: { type: "button" },
+          on: { click: () => actions.openSession(cand.tab, false) },
+        }),
+      );
+    }
+    if (!ui.sidebarOpen) {
+      btns.push(
+        h("button", {
+          cls: "btn",
+          text: "Abrir menu",
+          attrs: { type: "button" },
+          on: { click: () => update({ ...ui, sidebarOpen: true }) },
+        }),
+      );
+    } else if (wallReady) {
+      btns.push(
+        h("button", {
+          cls: "btn",
+          text: "Abrir Mural",
+          attrs: { type: "button" },
+          on: { click: () => update({ ...ui, wall: true }) },
+        }),
+      );
+    }
   }
   layout.emptyActions.replaceChildren(...btns);
 }
@@ -222,11 +257,16 @@ function paint(): void {
   renderMenuBadge(layout, waiting, ui.sidebarOpen);
   renderState(layout, ui, wallOn(), emptyContent(), narrow && ui.sidebarOpen);
   renderEmptyActions(live, waiting, wallOk());
-  renderTabs(layout, ui, views, actions, wallOk() ? { shown: wallOn(), open: () => update({ ...ui, wall: true }) } : null);
+  const noMachines = listed && machines.length === 0;
+  layout.addProjectButton.disabled = noMachines;
+  layout.addProjectButton.title = noMachines ? "Adicione uma máquina primeiro" : "";
+  renderTabs(layout, ui, views, actions, wallOk() ? { shown: wallOn(), open: () => update({ ...ui, wall: true }) } : null, machines);
   // A tarefa arquivada espera a janela do Desfazer (archive.ts): a linha some do menu, o resto da tela segue.
   renderSidebar(layout, machines, live, shown, actions, wallOk() ? wall.onWallKeys() : new Set(), { mode: menuHead.mode(), q: menuHead.query(), seen, list: firstListState(listed, listFailed) });
   harness.render(harnessLaunchers(launchers), sessionOf(shown));
-  pane.sync(shown, views);
+  const zoomed = wall.zoomed();
+  pane.sync(shown, views, machines, { singleSocket: wallOn() });
+  pane.retain(zoomed ? [...ui.tabs, zoomed] : ui.tabs);
   wall.setActive(wallOn());
   wall.sync(views, listedAt);
 }
@@ -326,6 +366,7 @@ const pane = createTerminalPane({
   },
   onReconnect: (alias) => void reconnectMachine(alias),
   onTrust: (alias) => openTrustDialog(alias, () => refresh()),
+  onShortcut: (sc) => handleShortcut(sc),
 });
 
 // Escolher ou criar tarefa diretamente num quadro vazio do Mural.
@@ -383,6 +424,7 @@ const wall = createWall({
     ),
   onPickEmpty: (tile) => openTilePicker(tile),
   onReconnect: (alias) => void reconnectMachine(alias),
+  onShortcut: (sc) => handleShortcut(sc),
   refresh,
 });
 
@@ -391,7 +433,7 @@ const wallDragOn = (): boolean => wallOn() && wall.zoomed() === null && !wall.ed
 wireDrag({
   sources: [layout.tabStrip, layout.wsList],
   enabled: wallDragOn,
-  label: (t) => tabInfo(views, t).title,
+  label: (t) => tabInfo(views, t, machines).title,
   onDrop: (t, i) => wall.drop(t, i),
 });
 
@@ -500,7 +542,7 @@ function applyViews(l: Listing, startedAt: number): void {
   listedAt = startedAt;
   settleGuards();
   settleArchive(l.workspaces);
-  let next = pruneFromViews(ui, l.workspaces);
+  let next = pruneFromViews(ui, l.workspaces, l.machines);
   // Tela inicial: sem aba de tarefa aberta, abre no Mural só quando ele já tem tarefas salvas; senão, se há uma
   // tarefa esperando você, abre direto nela. Só na primeira listagem: fechar a última aba depois não força.
   if (first && next.tabs.length === 0) {
@@ -560,7 +602,9 @@ function ensureWall(): void {
   });
 }
 
-const poller = createPoller(loadViews);
+const poller = createPoller(loadViews, {
+  intervalMs: () => (listed && machines.length === 0 ? 15_000 : POLL_MS),
+});
 
 function refresh(): void {
   gen.bump();
@@ -574,7 +618,7 @@ const loadFailed = (message: string): void => void showToast(message, { alert: t
 // ⚙ Configurações. Mudar um cadastro recarrega a lista e os lançadores; mudar só a barra de teclas reaplica o
 // atributo da tela (sem pedir lista nenhuma). single: um segundo toque enquanto o pedaço ainda chega não abre
 // outro diálogo por cima (lazy.ts).
-const openSettingsPanel = single(async (): Promise<void> => {
+const openSettingsPanel = single(async (opts: { expand?: "machines"; autoAdd?: boolean; autoImport?: boolean } = {}): Promise<void> => {
   const m = await onDemand(() => import("./settings"), "as configurações", loadFailed);
   m?.openSettings({
     storage,
@@ -588,6 +632,7 @@ const openSettingsPanel = single(async (): Promise<void> => {
       paint();
     },
     onReconnect: (alias) => reconnectMachine(alias),
+    ...opts,
   });
 });
 
@@ -636,32 +681,107 @@ document.addEventListener("visibilitychange", () => {
 // Os dois + (cabeçalho do menu e barra do topo) abrem "Nova tarefa": a lista de projetos com filtro e,
 // no fim, "Outra pasta…" (navegador de pastas). O do menu fecha o menu no celular depois de criar.
 layout.sidebarAddButton.addEventListener("click", () => openTaskPicker(true));
+layout.menuCloseButton.addEventListener("click", () => update({ ...ui, sidebarOpen: false }));
 layout.newSessionButton.addEventListener("click", () => openTaskPicker(false));
 
-// Atalhos globais fora do terminal: Alt+N (Nova tarefa), Alt+/ (Buscar no menu), Alt+M (Mural) e ? (Atalhos).
+function openSwitcher(): void {
+  if (document.querySelector("dialog[open]")) return;
+  openQuickSwitcher({
+    machines,
+    views: hideTasks(views, hiddenTasks()),
+    wallOk: wallOk(),
+    active: shownTab(),
+    onSelect: (action: SwitcherAction) => {
+      if (action.kind === "tab" || action.kind === "external") {
+        actions.openSession(action.tab, false);
+      } else if (action.kind === "project") {
+        const ws = views.find((v) => v.workspace.id === action.wsId)?.workspace;
+        if (ws) void newTerminal(ws, actions, false, "").catch((e) => showToast(`Não criei terminal: ${errorText(e)}`, { alert: true, ms: 6000 }));
+      } else if (action.kind === "wall") {
+        if (wallOk()) update({ ...ui, wall: !wallOn() });
+      } else if (action.kind === "new-task") {
+        openTaskPicker(false);
+      } else if (action.kind === "settings") {
+        void openSettingsPanel();
+      }
+    },
+  });
+}
+
+function handleShortcut(sc: AppShortcut): void {
+  switch (sc.kind) {
+    case "quick-switch":
+      openSwitcher();
+      return;
+    case "new-task":
+      openTaskPicker(false);
+      return;
+    case "new-here": {
+      const t = shownTab();
+      if (t !== null && !isExternalTab(t)) {
+        const ws = views.find((v) => v.workspace.id === t.wsId)?.workspace;
+        if (ws) {
+          void newTerminal(ws, actions, false, "").catch((e) => showToast(`Não criei terminal: ${errorText(e)}`, { alert: true, ms: 6000 }));
+          return;
+        }
+      }
+      openTaskPicker(false);
+      return;
+    }
+    case "close-tab":
+      if (!wallOn() && ui.active >= 0 && ui.active < ui.tabs.length) {
+        actions.closeTab(ui.active);
+      }
+      return;
+    case "wall":
+      if (wallOk()) update({ ...ui, wall: !wallOn() });
+      return;
+    case "search":
+      if (!ui.sidebarOpen) update({ ...ui, sidebarOpen: true });
+      menuHead.openSearch();
+      return;
+    case "next-waiting": {
+      const live = hideTasks(views, hiddenTasks());
+      const waiting: Tab[] = [];
+      for (const v of live) {
+        if (v.error) continue;
+        for (const s of v.sessions) {
+          if (s.state === "waiting") waiting.push({ wsId: v.workspace.id, sid: s.id });
+        }
+      }
+      if (waiting.length === 0) return;
+      const cur = shownTab();
+      const idx = cur ? waiting.findIndex((t) => t.wsId === cur.wsId && t.sid === cur.sid) : -1;
+      actions.openSession(waiting[(idx + 1) % waiting.length], false);
+      return;
+    }
+    case "tab-prev":
+      if (ui.tabs.length === 0) return;
+      actions.activateTab(ui.active <= 0 ? ui.tabs.length - 1 : ui.active - 1);
+      return;
+    case "tab-next":
+      if (ui.tabs.length === 0) return;
+      actions.activateTab((ui.active + 1) % ui.tabs.length);
+      return;
+    case "tab":
+      if (sc.index >= 0 && sc.index < ui.tabs.length) actions.activateTab(sc.index);
+      return;
+  }
+}
+
+// Atalhos globais fora do terminal: delegam para appShortcut() (mesma regra usada dentro do xterm).
 document.addEventListener("keydown", (e) => {
   if (e.defaultPrevented || e.isComposing || document.querySelector("dialog[open]")) return;
   const active = document.activeElement;
   const inTerm = !!active?.closest(".term-screen, .tile-term");
   if (inTerm) return;
   const inField = !!active?.closest("input, textarea, select, [contenteditable]");
-  if (e.altKey && !e.ctrlKey && !e.metaKey) {
-    if (e.key === "n" || e.key === "N") {
-      e.preventDefault();
-      openTaskPicker(false);
-      return;
-    }
-    if (e.key === "/") {
-      e.preventDefault();
-      if (!ui.sidebarOpen) update({ ...ui, sidebarOpen: true });
-      menuHead.openSearch();
-      return;
-    }
-    if ((e.key === "m" || e.key === "M") && wallOk()) {
-      e.preventDefault();
-      update({ ...ui, wall: !wallOn() });
-      return;
-    }
+  const sc = appShortcut(e);
+  if (sc !== null) {
+    if (inField && sc.kind !== "quick-switch") return;
+    e.preventDefault();
+    handleShortcut(sc);
+    return;
   }
   if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === "?") {
     e.preventDefault();

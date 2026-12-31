@@ -110,6 +110,10 @@ describe("emptyStateText", () => {
   test("sem tarefas convida a começar uma", () => {
     expect(emptyStateText(0, 0)).toEqual({ title: "Nenhuma tarefa aberta", body: "Toque em + para começar uma tarefa num projeto." });
     expect(emptyStateText(0, 3).body).toBe("Toque em + para começar uma tarefa num projeto.");
+    expect(emptyStateText(0, 0, false)).toEqual({
+      title: "Nenhuma máquina cadastrada",
+      body: "Adicione uma máquina SSH ou importe do ~/.ssh/config para começar.",
+    });
   });
 });
 
@@ -127,6 +131,20 @@ describe("Generation", () => {
 describe("tabsKey", () => {
   const views = [ws("w1", "Ryzen", [ses("s1", "w1", "claude", "working")])];
   const s = (tabs: { wsId: string; sid: string }[], active: number) => ({ tabs, active, sidebarOpen: true });
+
+  test("mostra shell para aba tmux externa online e offline quando a máquina falhou", () => {
+    const extTab = { wsId: "ext:ryzen", sid: "treino" };
+    expect(tabInfo(views, extTab, [{ alias: "ryzen", error: "" }])).toEqual({
+      title: "treino",
+      state: "shell",
+      machine: "ryzen",
+    });
+    expect(tabInfo(views, extTab, [{ alias: "ryzen", error: "fora" }])).toEqual({
+      title: "treino",
+      state: "offline",
+      machine: "ryzen",
+    });
+  });
 
   test("same tabs, active and states give the same key", () => {
     expect(tabsKey(s([{ wsId: "w1", sid: "s1" }], 0), views)).toBe(tabsKey(s([{ wsId: "w1", sid: "s1" }], 0), views));

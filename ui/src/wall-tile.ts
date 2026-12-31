@@ -20,7 +20,7 @@ import { afterKeyCopy, wireTermCopy } from "./term-clipboard";
 import { wireTermLinks } from "./term-links";
 import { createImeEnter, watchImeEnter } from "./ime-enter";
 import { wireImagePaste } from "./term-image";
-import { EXIT_DESCRIPTION, termKeyAction } from "./term-keys";
+import { appShortcut, EXIT_DESCRIPTION, termKeyAction, type AppShortcut } from "./term-keys";
 import { terminalLabel } from "./view";
 import {
   attemptAfterLive,
@@ -40,6 +40,7 @@ export interface TileTermOpts {
   queue: ConnectQueue;
   storage: Storage; // onde a letra base do terminal principal fica salva
   onGone(): void; // exit ou session_gone
+  onShortcut?(sc: AppShortcut): void;
 }
 
 export interface TileTerm {
@@ -73,9 +74,11 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
 
   const xtermBox = h("div", { cls: "tile-xterm" });
   xtermBox.style.transformOrigin = "0 0";
+  // Estado discreto enquanto o primeiro byte do PTY não chega (evita quadro preto sem feedback).
+  const loadingEl = h("div", { cls: "tile-loading", text: "Conectando…", attrs: { "aria-live": "polite" } });
   // Faixa "Reconectando…": fora da caixa escalada do xterm, cobre o topo do quadro.
   const banner = createLinkBanner("tile");
-  const el = h("div", { cls: "tile-term" }, xtermBox, banner.el);
+  const el = h("div", { cls: "tile-term" }, xtermBox, loadingEl, banner.el);
   el.style.overflow = "hidden";
 
   // Só o quadro com o foco anuncia a faixa (reconnect.bannerSpeaks); os outros a mostram calados. A conta é refeita
@@ -248,8 +251,17 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
     pendingBytes = 0;
   }
 
+  let gotBytes = false;
+  const setLoading = (on: boolean): void => {
+    loadingEl.hidden = !on;
+  };
+
   // Escreve no xterm, ou guarda até ele abrir.
   function writeOut(bytes: Uint8Array): void {
+    if (!gotBytes && bytes.length > 0) {
+      gotBytes = true;
+      setLoading(false);
+    }
     if (opened) {
       term.write(bytes);
       return;
@@ -297,6 +309,8 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
     if (protos === null) return null;
     pending = [];
     pendingBytes = 0;
+    gotBytes = false;
+    setLoading(true);
     ensureOpen();
     term.reset();
     sentCols = cols;
@@ -325,6 +339,7 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
     onClosed: () => {
       cancelSize();
       releaseSlot();
+      setLoading(false);
     },
     onLink: (s) => banner.show(s),
   });
@@ -388,6 +403,14 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
   // manda o acorde ao pty; o preventDefault segura o atalho do Chrome (menu de perfis).
   // Ctrl+V cola e Ctrl+C com seleção copia, como no terminal principal (term-clipboard.ts).
   term.attachCustomKeyEventHandler((e) => {
+    const sc = appShortcut(e);
+    if (sc !== null) {
+      if (e.type === "keydown") {
+        e.preventDefault();
+        opts.onShortcut?.(sc);
+      }
+      return false;
+    }
     const act = termKeyAction(e, term.hasSelection());
     if (act === "pass") return true;
     if (act === "exit") {

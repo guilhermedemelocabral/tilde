@@ -30,6 +30,38 @@ export function termKeyAction(e: KeyLike, hasSelection = false): TermKeyAction {
   return "pass";
 }
 
+export type AppShortcut =
+  | { kind: "quick-switch" }
+  | { kind: "new-task" }
+  | { kind: "new-here" }
+  | { kind: "close-tab" }
+  | { kind: "wall" }
+  | { kind: "search" }
+  | { kind: "next-waiting" }
+  | { kind: "tab-prev" }
+  | { kind: "tab-next" }
+  | { kind: "tab"; index: number }; // 0..8 para Alt+1..Alt+9
+
+// Atalhos globais que funcionam dentro e fora do terminal. Sempre sem Meta e sem interferir em
+// bash/readline (Alt+B/F/D, Ctrl+K/C/W/R).
+export function appShortcut(e: KeyLike): AppShortcut | null {
+  if (e.metaKey) return null;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey && e.shiftKey && !e.altKey && k === "k") return { kind: "quick-switch" };
+  if (!e.altKey || e.ctrlKey || e.shiftKey) return null;
+  if (k === "k") return { kind: "quick-switch" };
+  if (k === "n") return { kind: "new-task" };
+  if (k === "t") return { kind: "new-here" };
+  if (k === "w") return { kind: "close-tab" };
+  if (k === "m" || k === "0") return { kind: "wall" };
+  if (k === "/") return { kind: "search" };
+  if (k === "u") return { kind: "next-waiting" };
+  if (k === "[") return { kind: "tab-prev" };
+  if (k === "]") return { kind: "tab-next" };
+  if (k >= "1" && k <= "9") return { kind: "tab", index: Number(k) - 1 };
+  return null;
+}
+
 // Dica da barra do ampliado (wall.ts).
 export const ZOOM_HINT = `Esc volta ao Mural · ${EXIT_CHORD} sai do terminal`;
 
