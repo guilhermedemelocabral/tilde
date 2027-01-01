@@ -7,6 +7,7 @@ import {
   keepsTab,
   load,
   makeExternalTab,
+  moveTab,
   openTab,
   pruneFromViews,
   pruneSets,
@@ -71,6 +72,25 @@ describe("state", () => {
     s = closeTab(s, 0);
     expect(s.tabs).toEqual([]);
     expect(s.active).toBe(-1);
+  });
+
+  test("moveTab reordena preservando a aba ativa", () => {
+    const start = base([t("w", "a"), t("w", "b"), t("w", "c"), t("w", "d")], 1);
+    const moveActive = moveTab(start, 1, 3);
+    expect(moveActive.tabs.map((x) => x.sid)).toEqual(["a", "c", "d", "b"]);
+    expect(moveActive.active).toBe(3);
+
+    const shiftLeft = moveTab(start, 0, 2);
+    expect(shiftLeft.tabs.map((x) => x.sid)).toEqual(["b", "c", "a", "d"]);
+    expect(shiftLeft.active).toBe(0);
+
+    const shiftRight = moveTab(start, 3, 0);
+    expect(shiftRight.tabs.map((x) => x.sid)).toEqual(["d", "a", "b", "c"]);
+    expect(shiftRight.active).toBe(2);
+
+    expect(moveTab(start, 1, 1)).toBe(start);
+    expect(moveTab(start, -1, 2)).toBe(start);
+    expect(moveTab(start, 0, 99)).toBe(start);
   });
 
   test("load sem wall continua igual; wall true volta", () => {

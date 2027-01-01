@@ -105,6 +105,26 @@ export function closeTab(s: UIState, i: number): UIState {
   return { ...s, tabs, active };
 }
 
+// Reordena a aba from para o índice to, mantendo a mesma aba ativa.
+export function moveTab(s: UIState, from: number, to: number): UIState {
+  const n = s.tabs.length;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || from >= n || to < 0 || to >= n || from === to) {
+    return s;
+  }
+  const tabs = [...s.tabs];
+  const [moved] = tabs.splice(from, 1);
+  tabs.splice(to, 0, moved);
+  let active = s.active;
+  if (s.active === from) {
+    active = to;
+  } else if (from < s.active && to >= s.active) {
+    active = s.active - 1;
+  } else if (from > s.active && to <= s.active) {
+    active = s.active + 1;
+  }
+  return { ...s, tabs, active };
+}
+
 // Remove abas de sessões que não estão mais vivas. alive usa a chave `${wsId}/${sid}`.
 // Abas cujo workspace está em keepWorkspaces ficam (máquina offline: não sabemos o estado).
 export function pruneTabs(s: UIState, alive: Set<string>, keepWorkspaces: Set<string> = new Set()): UIState {

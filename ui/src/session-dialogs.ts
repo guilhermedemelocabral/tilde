@@ -22,6 +22,7 @@ export interface Actions {
   refresh(): void;
   activateTab(i: number): void;
   closeTab(i: number): void;
+  moveTab?(from: number, to: number): void;
   // Abre o navegador de pastas já na máquina alias (o + da máquina).
   pickFolder(alias: string): void;
   // Move a pasta delta posições entre as pastas do menu da mesma máquina.

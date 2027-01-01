@@ -9,10 +9,10 @@ const css = fs.readFileSync(new URL("./styles.css", import.meta.url), "utf8").re
 // Leitura falsa: --ansi-N vira #0000NN (hex de N), o resto vem do mapa.
 function fakeRead(extra: Record<string, string> = {}): (name: string) => string {
   const vars: Record<string, string> = {
-    "--term-bg": "#16181b",
-    "--term-fg": "#c9ccd1",
-    "--term-cursor": "#c9ccd2",
-    "--term-selection": "#3d4149",
+    "--term-bg": "#131210",
+    "--term-fg": "#d5cfc6",
+    "--term-cursor": "#efeae2",
+    "--term-selection": "#39342d",
     ...extra,
   };
   for (let i = 0; i < 16; i++) vars[`--ansi-${i}`] ??= `#0000${i.toString(16).padStart(2, "0")}`;
@@ -22,11 +22,11 @@ function fakeRead(extra: Record<string, string> = {}): (name: string) => string 
 describe("termTheme", () => {
   test("monta fundo, texto, cursor, seleção e as 16 cores ANSI das variáveis", () => {
     const t = termTheme(fakeRead());
-    expect(t.background).toBe("#16181b");
-    expect(t.foreground).toBe("#c9ccd1");
-    expect(t.cursor).toBe("#c9ccd2");
-    expect(t.cursorAccent).toBe("#16181b");
-    expect(t.selectionBackground).toBe("#3d4149");
+    expect(t.background).toBe("#131210");
+    expect(t.foreground).toBe("#d5cfc6");
+    expect(t.cursor).toBe("#efeae2");
+    expect(t.cursorAccent).toBe("#131210");
+    expect(t.selectionBackground).toBe("#39342d");
     expect(ANSI_KEYS).toEqual([
       "black",
       "red",
@@ -85,10 +85,10 @@ describe("resolveTermTheme (padrão quando a variável vem vazia)", () => {
 
   test("sem nenhuma variável (CSS ainda não carregou): o tema do Tilde, não o preto e branco do xterm", () => {
     const t = resolveTermTheme(empty);
-    expect(t.background).toBe("#16181b");
-    expect(t.foreground).toBe("#c9ccd1");
+    expect(t.background).toBe("#131210");
+    expect(t.foreground).toBe("#d5cfc6");
     expect(t.cursor).toBeTruthy();
-    expect(t.cursorAccent).toBe("#16181b");
+    expect(t.cursorAccent).toBe("#131210");
     expect(t.selectionBackground).toBeTruthy();
     ANSI_KEYS.forEach((k) => expect(t[k], k).toMatch(/^#[0-9a-f]{6}$/i));
   });

@@ -4,64 +4,66 @@
 :root {
   color-scheme: dark;
 
-  /* Superfícies. */
-  --frame: #1b1d21;
-  --bar: #24262b;
-  --side: #202226;
-  --tab: #2c2f35;
-  --tab-on: #3d4149;
-  --field-bg: #16181b; /* fundo de input e select */
-  --inset: #16181b; /* superfície rebaixada: cartões e linhas dentro das Configurações */
-  --scrim: rgb(0 0 0 / 0.55); /* fundo escurecido atrás do menu no celular e dos diálogos */
+  /* Superfícies (ardósia quente / papel escuro, 4 planos distintos). */
+  --frame: #181614;
+  --bar: #24211d;
+  --side: #1d1b18;
+  --surface: #292521; /* popovers, diálogos, menus e avisos elevados */
+  --tab: #2e2a25;
+  --tab-on: #39342d;
+  --field-bg: #151412; /* fundo de input e select */
+  --inset: #151412; /* superfície rebaixada: cartões e linhas dentro das Configurações */
+  --scrim: rgb(10 9 8 / 0.62); /* fundo escurecido atrás do menu no celular e dos diálogos */
+  --hairline: rgb(255 246 232 / 0.06); /* fio de luz interno sutil em superfícies elevadas */
 
-  /* Linhas. --border é só para divisores; campo usa --field-border (3:1 sobre --bar e --field-bg). */
-  --border: #33363c;
-  --field-border: #6b717a;
+  /* Linhas. --border é para divisores estruturais; --control-border (>=3:1) define controles; --field-border (3,3+:1). */
+  --border: #3f3a33;
+  --control-border: #766f65;
+  --field-border: #7e766b;
 
-  /* Texto. --dim tem 4,5:1 sobre --frame, --bar, --side, --tab e --field-bg; sobre --tab-on não. */
-  --text: #c9ccd1;
-  --text-strong: #e6e8eb;
-  --muted: #9aa0a8;
-  --dim: #949aa3;
+  /* Texto. --dim tem 4,5:1 sobre --frame, --bar, --side, --surface, --tab e --field-bg; sobre --tab-on não. */
+  --text: #d5cfc6;
+  --text-strong: #efeae2;
+  --muted: #b5ada1;
+  --dim: #9b9387;
 
-  /* Papéis. Acento e foco em azul-ardósia frio (OKLCH croma ~0,05, sem neon); espera e aviso ficam em âmbar. */
-  --ok: #8aa58a;
-  --accent: #9bb8d3;
-  --on-accent: #16181b; /* texto sobre o acento */
-  --focus: #9bb8d3; /* anel de foco */
-  /* Espera e aviso: tarefa esperando você (barra, ponto, chip e ícone), interrompida e máquina fora do ar.
-     Vermelho fica para o que quebrou. */
-  --warn: #d8c08e;
+  /* Papéis orgânicos (OKLCH croma <= 0,08, sem neon). */
+  --ok: #96b998;
+  --accent: #94b2cb;
+  --on-accent: #131210; /* texto sobre o acento */
+  --focus: #94b2cb; /* anel de foco */
+  /* Espera (âmbar) e interrompida (terracota) usam papéis distintos; vermelho fica para o que quebrou. */
+  --warn: #d7ba86;
+  --interrupted: #cf957d;
   /* Folga das faixas (topo, teclas, harness, mural, aviso). Uma régua só, senão cada faixa inventa. */
   --pad-strip: var(--space-3);
-  --danger-border: #6e4a4a;
-  --danger-text: #d9a9a9;
+  --danger-border: #7b4c48;
+  --danger-text: #e0a49e;
 
   /* Terminal (constante). */
-  --term-bg: #16181b;
-  --term-fg: #c9ccd1;
-  --term-cursor: #c9ccd1;
-  --term-selection: #3d4149;
-  --on-term-dim: #949aa3; /* texto secundário da tela sobre o fundo do terminal */
+  --term-bg: #131210;
+  --term-fg: #d5cfc6;
+  --term-cursor: #efeae2;
+  --term-selection: #39342d;
+  --on-term-dim: #a1998d; /* texto secundário da tela sobre o fundo do terminal */
 
-  /* Paleta ANSI neutra (OKLCH: L 0,70 e croma 0,07 nas normais; L 0,81 e croma 0,058 nas claras).
-     Da 1 à 15, todas com pelo menos 4,5:1 sobre --term-bg (styles.test.ts); a 0 (preto) é fundo. */
-  --ansi-0: #2c2e31;
-  --ansi-1: #c68e88;
-  --ansi-2: #83aa84;
-  --ansi-3: #b29b6c;
-  --ansi-4: #81a1ca;
-  --ansi-5: #b88fb3;
-  --ansi-6: #67acb0;
-  --ansi-7: #c2c4c8;
-  --ansi-8: #898c91;
-  --ansi-9: #e4b3ae;
-  --ansi-10: #aacbaa;
-  --ansi-11: #d2bf97;
-  --ansi-12: #a8c3e7;
-  --ansi-13: #d7b4d3;
-  --ansi-14: #95cdd0;
-  --ansi-15: #e9ebee;
+  /* Paleta ANSI neutra quente (todas com croma <= 0,072 e >= 5,38:1 sobre --term-bg; a 0 é fundo). */
+  --ansi-0: #2c2926;
+  --ansi-1: #c89087;
+  --ansi-2: #8bae8a;
+  --ansi-3: #bca272;
+  --ansi-4: #86a6ca;
+  --ansi-5: #bc92b4;
+  --ansi-6: #6faeae;
+  --ansi-7: #c8c3ba;
+  --ansi-8: #8e8980;
+  --ansi-9: #e5b5ad;
+  --ansi-10: #b0ceb0;
+  --ansi-11: #d8c49b;
+  --ansi-12: #acc6e5;
+  --ansi-13: #dab7d4;
+  --ansi-14: #9ad0cf;
+  --ansi-15: #ede9e1;
 
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, Consolas, "Cascadia Mono", monospace;
@@ -90,10 +92,10 @@
   --dur-fast: 120ms;
   --dur-med: 180ms;
   --dur-drawer: 220ms;
-  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.35);
-  --shadow-dialog: 0 16px 40px rgb(0 0 0 / 0.48);
-  --shadow-toast: 0 6px 18px rgb(0 0 0 / 0.45);
-  --shadow-drawer: 0 0 32px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 10px 28px rgb(0 0 0 / 0.42), inset 0 1px 0 var(--hairline);
+  --shadow-dialog: 0 18px 44px rgb(0 0 0 / 0.52), inset 0 1px 0 var(--hairline);
+  --shadow-toast: 0 8px 22px rgb(0 0 0 / 0.48), inset 0 1px 0 var(--hairline);
+  --shadow-drawer: 0 0 32px rgb(0 0 0 / 0.58);
 }
 
 ::selection {
@@ -196,8 +198,10 @@ textarea:focus-visible {
 }
 
 .tabs {
+  position: relative;
   flex: 1;
   display: flex;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
   overflow-x: auto;
@@ -209,10 +213,69 @@ textarea:focus-visible {
   display: none;
 }
 
-/* Avisa que a lista continua fora da vista sem barra e sem seta. Só com o que rola (tabs.ts põe a
-   classe), para não esfumar a borda de uma aba que está inteira. */
-.tabs.is-scrollable {
+/* Fade condicional por lado: só esfuma quando há abas escondidas daquele lado. */
+.tabs.fade-r {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent 100%);
+}
+
+.tabs.fade-l {
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px);
+}
+
+.tabs.fade-l.fade-r {
   mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+
+.tab-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  margin-inline: var(--space-1);
+  background: var(--border);
+}
+
+.tab-ink {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 0;
+  border-radius: 1px;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--dur-med) var(--ease-out), width var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
+
+.top-qs-btn {
+  gap: var(--space-3);
+  color: var(--muted);
+  background: var(--field-bg);
+  border-color: var(--border);
+}
+
+.top-qs-btn:hover {
+  color: var(--text-strong);
+  background: var(--tab);
+  border-color: var(--control-border);
+}
+
+.top-kbd {
+  display: none;
+  padding: 1px var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+  background: var(--bar);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+}
+
+@media (width >= 600px) {
+  .top-kbd {
+    display: inline-block;
+  }
 }
 
 .icon-btn {
@@ -223,10 +286,11 @@ textarea:focus-visible {
   min-width: var(--hit);
   min-height: var(--hit);
   padding: 0 var(--space-4);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-1);
   background: var(--tab);
   color: var(--text-strong);
+  box-shadow: inset 0 1px 0 var(--hairline);
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
@@ -264,10 +328,27 @@ textarea:focus-visible {
   min-height: 0;
   background: var(--side);
   border-right: 1px solid var(--border);
+  overflow: hidden;
+  transition: width var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 
 .sidebar.closed {
-  display: none;
+  width: 0;
+  opacity: 0;
+  border-right-width: 0;
+  border-right-color: transparent;
+  pointer-events: none;
+}
+
+body.menu-resizing .sidebar {
+  transition: none;
+}
+
+.brand-mark {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  margin-right: var(--space-2);
 }
 
 /* Cabeçalho do menu: "Tarefas" (e o modo, fora de Por máquina), busca, modos e +. */
@@ -367,8 +448,8 @@ textarea:focus-visible {
   flex-direction: column;
   min-width: 180px;
   padding: var(--space-2);
-  background: var(--bar);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-2);
   box-shadow: var(--shadow-pop);
   opacity: 1;
@@ -381,6 +462,12 @@ textarea:focus-visible {
     opacity: 0;
     transform: translateY(-4px);
   }
+}
+
+.mode-pop.is-closing {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
 }
 
 .mode-item {
@@ -398,6 +485,7 @@ textarea:focus-visible {
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .mode-item:hover,
@@ -418,10 +506,28 @@ textarea:focus-visible {
   color: var(--accent);
 }
 
-/* Campo de busca, na linha logo abaixo do cabeçalho. */
+/* Campo de busca expansível com grid-template-rows (sem corte abrupto de hidden). */
 .side-search {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  border-bottom: 1px solid transparent;
+  transition: grid-template-rows var(--dur-med) var(--ease-out), opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+.side-search.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  border-bottom-color: var(--border);
+}
+
+.side-search-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.side-search-pad {
   padding: var(--space-4);
-  border-bottom: 1px solid var(--border);
 }
 
 .side-search input {
@@ -477,15 +583,21 @@ textarea:focus-visible {
 .side-resize::after {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 50%;
+  transform: translateY(-50%);
   left: 3px;
   width: 2px;
-  background: transparent;
+  height: 28px;
+  border-radius: 1px;
+  background: var(--border);
+  opacity: 0.7;
+  transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out);
 }
 
 .side-resize:hover::after,
 .menu-resizing .side-resize::after {
+  height: 100%;
+  opacity: 1;
   background: var(--muted);
 }
 
@@ -494,6 +606,8 @@ textarea:focus-visible {
 }
 
 .side-resize:focus-visible::after {
+  height: 100%;
+  opacity: 1;
   background: var(--focus);
 }
 
@@ -586,6 +700,10 @@ textarea:focus-visible {
 
 /* Dica de Ctrl+Shift+M (spec §4.2): é de teclado, então só aparece com mouse e teclado (bloco de ponteiro fino). */
 .empty-hint {
+  display: none;
+}
+
+.empty[data-no-sessions="true"] p.empty-hint {
   display: none;
 }
 
@@ -797,12 +915,32 @@ textarea:focus-visible {
   padding: 0 var(--space-5);
   background: var(--tab);
   color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-1);
+  box-shadow: inset 0 1px 0 var(--hairline);
   font-size: var(--text-sm);
   white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.harness-ctx {
+  margin-left: auto;
+  align-self: center;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+@media (width < 600px) {
+  .harness-ctx {
+    display: none;
+  }
 }
 
 .harness-chip:hover {
@@ -903,9 +1041,9 @@ textarea:focus-visible {
   background-color: var(--term-bg);
 }
 
-/* SGR 2 (dim): o renderizador DOM do xterm injeta cor com 50% de alfa (#rrggbb80), derrubando #c9ccd1 sobre
-   #16181b para 3,70:1 (< 4,5:1) e apagando também .xterm-fg-1..15. Com especificidade >= (0, 4, 1): sem cor
-   própria usa --on-term-dim (6,37:1); nas 15 cores ANSI mantém mistura opaca >= 4,5:1 sobre --term-bg. */
+/* SGR 2 (dim): o renderizador DOM do xterm injeta cor com 50% de alfa (#rrggbb80), derrubando #d5cfc6 sobre
+   #131210 e apagando também .xterm-fg-1..15. Com especificidade >= (0, 4, 1): sem cor
+   própria usa --on-term-dim; nas 15 cores ANSI mantém mistura opaca >= 4,5:1 sobre --term-bg. */
 .term-screen .xterm .xterm-rows span.xterm-dim,
 .tile-term .xterm .xterm-rows span.xterm-dim {
   opacity: 0.94;
@@ -1025,6 +1163,7 @@ textarea:focus-visible {
     z-index: 20;
     display: flex;
     width: min(320px, 85vw);
+    opacity: 1;
     box-shadow: var(--shadow-drawer);
     transform: translateX(0);
     visibility: visible;
@@ -1033,6 +1172,9 @@ textarea:focus-visible {
 
   .sidebar.closed {
     display: flex;
+    width: min(320px, 85vw);
+    opacity: 1;
+    border-right-color: var(--border);
     transform: translateX(-100%);
     visibility: hidden;
     pointer-events: none;
@@ -1066,6 +1208,16 @@ textarea:focus-visible {
   #new-session-btn {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .top-qs-btn {
+    display: none;
+  }
+
+  .app.drawer-open .keys {
+    opacity: 0.3;
+    pointer-events: none;
+    transition: opacity var(--dur-drawer) var(--ease-out);
   }
 
   .sidebar + .backdrop {
@@ -1116,8 +1268,8 @@ textarea:focus-visible {
   width: min(320px, calc(100% - 32px));
   padding: 0;
   color: var(--text);
-  background: var(--bar);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-2);
   box-shadow: var(--shadow-dialog);
   opacity: 0;
@@ -1185,7 +1337,17 @@ textarea:focus-visible {
   overflow-y: auto;
   border-width: 1px 0 0;
   border-radius: 14px 14px 0 0;
-  animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(28px);
+}
+
+.app-dialog.sheet[open] {
+  transform: translateY(0);
+}
+
+@starting-style {
+  .app-dialog.sheet[open] {
+    transform: translateY(28px);
+  }
 }
 
 /* Com mouse o menu é mais compacto: o item de 44 px é medida de dedo. */
@@ -1200,20 +1362,13 @@ textarea:focus-visible {
   padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
 }
 
-@keyframes sheet-in {
-  from {
-    transform: translateY(32px);
-    opacity: 0;
-  }
-}
-
 .modal {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: var(--space-6);
-  background: var(--bar);
-  border: 1px solid var(--border);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-2);
 }
 
@@ -1303,6 +1458,7 @@ textarea:focus-visible {
   list-style: none;
   cursor: pointer;
   user-select: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .cfg-sum::-webkit-details-marker {
@@ -1629,8 +1785,9 @@ kbd {
   padding: var(--space-3) var(--space-5);
   background: var(--tab);
   color: var(--text-strong);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-1);
+  box-shadow: inset 0 1px 0 var(--hairline);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
@@ -1652,8 +1809,8 @@ kbd {
 }
 
 .btn.primary:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: #aec6dd;
-  border-color: #aec6dd;
+  background: #a8c2d8;
+  border-color: #a8c2d8;
 }
 
 .btn.small {
@@ -1681,12 +1838,95 @@ kbd {
 /* Menu lateral estilo ZCode: Por projeto, Por máquina, Recentes e Não lidas; pé com Arquivadas.
    Recuo: --ind é a margem esquerda da linha. A coluna de 16 px guarda o ▾/▸ do projeto e, nas tarefas
    embaixo dele, o ícone de estado; assim o título da tarefa alinha com o nome do projeto. */
+/* Controles segmentados e steppers (substituem <select> nativos curtos em Tela e Editor do Mural). */
+.seg-ctrl {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: var(--space-1);
+  gap: var(--space-1);
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+}
+
+.seg-btn {
+  min-height: 30px;
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-1);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.seg-btn:hover:not(.on) {
+  color: var(--text-strong);
+  background: var(--tab);
+}
+
+.seg-btn.on {
+  background: var(--tab-on);
+  border-color: var(--control-border);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  background: var(--inset);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-1);
+  overflow: hidden;
+}
+
+.step-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: var(--tab);
+  color: var(--text-strong);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.step-btn:hover:not(:disabled) {
+  background: var(--tab-on);
+}
+
+.step-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.step-val {
+  min-width: 28px;
+  padding-inline: var(--space-3);
+  text-align: center;
+  color: var(--text-strong);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-val-wide {
+  min-width: 112px;
+}
+
 .ws-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
   align-items: center;
   min-height: 32px;
   padding-right: var(--space-2);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .tree-machine-head {
@@ -1813,11 +2053,11 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
-/* No ☰: no canto de cima à direita do botão (.icon-btn é position: relative). */
+/* No ☰: no canto superior direito interno para não cortar na borda da barra. */
 .menu-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: 2px;
+  right: 2px;
   pointer-events: none;
 }
 
@@ -1909,6 +2149,10 @@ kbd {
   padding: var(--space-3) 10px var(--space-3) calc(var(--ind, 10px) + var(--space-1));
 }
 
+.tree-body .ws-offline {
+  --ind: 20px;
+}
+
 .ws-offline .state-icon {
   margin-top: var(--space-1);
 }
@@ -1948,6 +2192,7 @@ kbd {
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   padding-right: var(--space-2);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 
 .ses-row:hover,
@@ -1968,10 +2213,9 @@ kbd {
   color: var(--text);
 }
 
-/* Esperando você: barra âmbar de 2 px, mais curta (6 px de folga em cima e embaixo, pontas redondas).
-   Na tarefa aberta, que já tem a barra inteira, ela vem logo depois, a 4 px da borda: as duas ficam à
-   vista e cada uma mantém a sua forma. */
-.ses-row[data-state="waiting"]::before {
+/* Esperando você: barra âmbar de 2 px (pontas redondas) à esquerda. Quando a tarefa está aberta
+   (.current), substitui a barra azul por âmbar para evitar duas riscas coladas. */
+.ses-row[data-state="waiting"]:not(.current)::before {
   content: "";
   position: absolute;
   top: 6px;
@@ -1983,8 +2227,8 @@ kbd {
   pointer-events: none;
 }
 
-.ses-row.current[data-state="waiting"]::before {
-  left: 4px;
+.ses-row.current[data-state="waiting"] {
+  box-shadow: inset 2px 0 0 var(--warn);
 }
 
 .ses-main {
@@ -2095,6 +2339,7 @@ kbd {
   font-size: var(--text-xs);
   text-align: left;
   cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 
 .more-btn:hover {
@@ -2120,6 +2365,7 @@ kbd {
   background: none;
   color: var(--muted);
   cursor: pointer;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .row-ico {
@@ -2187,6 +2433,7 @@ kbd {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  transition: opacity var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 /* PC: as ações cobrem o fim da linha só com o mouse em cima ou o foco do teclado nela; o tempo some
@@ -2299,6 +2546,7 @@ kbd {
   font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .arch-toggle:hover {
@@ -2337,6 +2585,13 @@ kbd {
   justify-content: space-between;
   gap: var(--space-4);
   padding: 0 var(--space-3) var(--space-3);
+  flex-shrink: 0;
+}
+
+.side-base-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   flex-shrink: 0;
 }
 
@@ -2390,7 +2645,7 @@ kbd {
 }
 
 .state-interrupted {
-  color: var(--warn);
+  color: var(--interrupted);
 }
 
 .state-offline {
@@ -2404,8 +2659,8 @@ kbd {
 @keyframes pulse {
   0%,
   100% {
-    transform: scale(0.7);
-    opacity: 0.5;
+    transform: scale(0.86);
+    opacity: 0.78;
   }
   50% {
     transform: scale(1);
@@ -2424,28 +2679,61 @@ kbd {
   color: var(--muted);
 }
 
-/* Abas. */
+/* Abas: inativas silenciosas sem borda dura; ativa em --tab-on com hairline e filete deslizante .tab-ink. */
 .tab {
   display: flex;
   align-items: center;
   flex-shrink: 0;
   max-width: 260px;
   min-height: var(--hit);
-  background: var(--tab);
-  border: 1px solid var(--border);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: var(--radius-1);
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .tab:not(.on):hover {
-  background: var(--tab-on);
+  background: var(--tab);
   border-color: var(--border);
 }
 
 .tab.on {
   background: var(--tab-on);
-  border-color: var(--muted);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  border-color: var(--control-border);
+  box-shadow: inset 0 1px 0 var(--hairline);
+}
+
+@media (width >= 600px) {
+  .tab.on {
+    max-width: 340px;
+  }
+}
+
+.tab.tab-drop-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.tab.tab-drop-after {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+
+.is-drag-source {
+  opacity: 0.45;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not(.on) .tab-menu {
+    display: none;
+  }
+
+  .tab:not(.on) .tab-close {
+    opacity: 0.45;
+  }
+
+  .tab:not(.on):hover .tab-close,
+  .tab:not(.on):has(:focus-visible) .tab-close {
+    opacity: 1;
+  }
 }
 
 .tab-main {
@@ -2497,7 +2785,7 @@ kbd {
   border: none;
   color: var(--muted);
   cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .tab-menu:hover,
@@ -2653,8 +2941,8 @@ kbd {
 }
 
 .nt-pill[aria-pressed="true"]:hover:not(:disabled) {
-  background: #aec6dd;
-  border-color: #aec6dd;
+  background: #a8c2d8;
+  border-color: #a8c2d8;
 }
 
 .nt-group-head {
@@ -2842,8 +3130,9 @@ kbd {
   min-height: 32px;
   padding: 3px var(--space-3);
   background: var(--tab);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-1);
+  box-shadow: inset 0 1px 0 var(--hairline);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
@@ -2952,6 +3241,10 @@ kbd {
   white-space: nowrap;
 }
 
+.wall-bar > .wall-note {
+  margin-left: auto;
+}
+
 /* Área do mural: o espaço que sobra em volta da grade usa a mesma cor da moldura. */
 .wall-fit {
   display: flex;
@@ -2961,14 +3254,100 @@ kbd {
   background: var(--frame);
 }
 
-/* Tamanho em px vem de wall.ts (fitGrid); margin auto centraliza na área. */
+.wall-grid-wrap {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+
+.wall-sashes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.wall-sash {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wall-sash.col {
+  cursor: col-resize;
+}
+
+.wall-sash.row {
+  cursor: row-resize;
+}
+
+.wall-sash::after {
+  content: "";
+  border-radius: 1px;
+  background: var(--border);
+  opacity: 0.75;
+}
+
+.wall-sash.col::after {
+  width: 2px;
+  height: 28px;
+  transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), height var(--dur-fast) var(--ease-out);
+}
+
+.wall-sash.row::after {
+  height: 2px;
+  width: 28px;
+  transition: background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out), width var(--dur-fast) var(--ease-out);
+}
+
+.wall-sash:hover::after,
+.wall-sash.is-dragging::after {
+  opacity: 1;
+  background: var(--muted);
+}
+
+.wall-sash.col:hover::after,
+.wall-sash.col.is-dragging::after,
+.wall-sash.col:focus-visible::after {
+  height: 100%;
+}
+
+.wall-sash.row:hover::after,
+.wall-sash.row.is-dragging::after,
+.wall-sash.row:focus-visible::after {
+  width: 100%;
+}
+
+.wall-sash:focus-visible {
+  outline: none;
+}
+
+.wall-sash:focus-visible::after {
+  opacity: 1;
+  background: var(--focus);
+}
+
+.wall-resizing-col,
+.wall-resizing-col * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+
+.wall-resizing-row,
+.wall-resizing-row * {
+  cursor: row-resize !important;
+  user-select: none;
+}
+
+/* Tamanho em px vem de wall.ts (fitGrid). */
 .wall-grid {
   display: grid;
   gap: 3px;
   padding: var(--space-2);
   background: var(--frame);
-  flex: none;
-  margin: auto;
 }
 
 .tile {
@@ -2981,7 +3360,7 @@ kbd {
   background: var(--term-bg);
   border: 1px solid var(--border);
   border-radius: var(--radius-1);
-  transition: border-color var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
 }
 
 .tile.focus {
@@ -2993,7 +3372,7 @@ kbd {
    Traço discreto: espaço livre não briga com quem está trabalhando na parede. */
 .tile-empty {
   border-style: dashed;
-  border-color: var(--border);
+  border-color: var(--field-border);
   cursor: pointer;
 }
 
@@ -3013,6 +3392,21 @@ kbd {
   box-shadow: inset 0 -1px 0 var(--border);
   font-size: var(--text-xs);
   user-select: none;
+}
+
+.tile-head.is-draggable {
+  cursor: grab;
+}
+
+.wall-dragging .tile-head.is-draggable {
+  cursor: grabbing;
+}
+
+.tile-msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
 }
 
 /* Quadro com a tarefa esperando você: barra âmbar de 2 px à esquerda do cabeçalho. */
@@ -3168,6 +3562,8 @@ kbd {
 
 .drag-ghost {
   position: fixed;
+  top: 0;
+  left: 0;
   z-index: 50;
   pointer-events: none;
   max-width: 60vw;
@@ -3177,14 +3573,49 @@ kbd {
   text-overflow: ellipsis;
   font-size: var(--text-sm);
   color: var(--text-strong);
-  background: var(--tab-on);
-  border: 1px solid var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-1);
+  box-shadow: var(--shadow-pop);
+  will-change: transform;
 }
 
 .tile.drop-target {
-  outline: 2px dashed var(--text-strong);
-  outline-offset: -2px;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--term-bg));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.split-drop-zone {
+  position: absolute;
+  top: var(--space-4);
+  bottom: var(--space-4);
+  left: var(--space-4);
+  width: calc(50% - var(--space-4));
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-2);
+  background: color-mix(in srgb, var(--accent) 12%, rgb(19 18 16 / 0.78));
+  pointer-events: none;
+}
+
+.split-drop-zone.right {
+  left: auto;
+  right: var(--space-4);
+}
+
+.split-drop-label {
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-1);
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  color: var(--text-strong);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-pop);
 }
 
 .wall-dragging,
@@ -3314,14 +3745,22 @@ kbd {
   gap: var(--space-5);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
   color: var(--text-strong);
-  background: var(--bar);
+  background: var(--surface);
   border: 1px solid var(--field-border);
   border-radius: var(--radius-2);
   box-shadow: var(--shadow-toast);
   font-size: var(--text-sm);
   /* O aviso fica por cima da barra de teclas: o toque passa por ele. Só o botão dele (abaixo) recebe o toque. */
   pointer-events: none;
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
   animation: toast-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.toast.is-leaving {
+  opacity: 0;
+  transform: translateY(6px);
 }
 
 .toast[role="alert"] {
@@ -3381,6 +3820,10 @@ kbd {
 
   .side-head {
     min-height: 52px;
+  }
+
+  .side-search input {
+    height: 44px;
   }
 
   .ws-head {
@@ -3444,6 +3887,12 @@ kbd {
     min-width: 44px;
   }
 
+  .step-btn,
+  .seg-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   /* Cabeçalho do quadro do Mural: botões de 44 px de lado, então o cabeçalho tem 50 px (2 + 2 + 44 + 2). O quadro
      mínimo da grade conta com isso (wall-fit.tileMinBox com coarse, TILE_CHROME_H_COARSE; styles.test.ts). */
   .tile-x,
@@ -3454,14 +3903,92 @@ kbd {
   }
 }
 
-/* Quick Switcher (Ctrl+Shift+K / Alt+K). */
+/* Quick Switcher (Ctrl+Shift+K / Alt+K) em formato Command Palette. */
+.qs-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-1);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.qs-head:focus-within {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
+}
+
+.qs-search-ic {
+  flex: none;
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.qs-head input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.qs-head input:focus-visible {
+  outline: none;
+}
+
+.qs-esc-btn {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.qs-esc-btn .qs-kbd {
+  margin-left: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qs-close-touch {
+    display: none;
+  }
+}
+
+.row-actions.row-start {
+  justify-content: flex-start;
+}
+
 .qs-scroll {
-  max-height: min(68vh, 520px);
+  max-height: min(74vh, 600px);
+}
+
+.qs-scroll.fade-b {
+  mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent 100%);
+}
+
+.qs-scroll.fade-t {
+  mask-image: linear-gradient(180deg, transparent 0, #000 18px);
+}
+
+.qs-scroll.fade-t.fade-b {
+  mask-image: linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 
 .qs-opt {
   min-height: var(--hit);
   padding-block: var(--space-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .qs-opt {
+    min-height: 32px;
+    padding-block: var(--space-1);
+  }
 }
 
 .qs-sub {
@@ -3471,12 +3998,6 @@ kbd {
   white-space: nowrap;
   color: var(--dim);
   font-size: var(--text-xs);
-}
-
-.qs input:focus-visible {
-  border-color: var(--focus);
-  outline: 1px solid var(--focus);
-  outline-offset: -1px;
 }
 
 .qs-group + .qs-group {
@@ -3521,7 +4042,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* Sobre --tab-on (#3d4149), --dim cai para 3,6:1; usar --text garante >= 4,5:1 (WCAG AA). */
+/* Sobre --tab-on (#39342d), --dim cai abaixo de 4,5:1; usar --text garante >= 4,5:1 (WCAG AA). */
 .nt:has(input:focus) .nt-opt.active .qs-sub {
   color: var(--text);
 }
@@ -3543,19 +4064,46 @@ kbd {
   font-size: var(--text-xs);
 }
 
-/* Placeholder discreto dentro do quadro do Mural até o primeiro byte do PTY chegar. */
+/* Skeleton discreto dentro do quadro do Mural até o primeiro byte do PTY chegar. */
 .tile-loading {
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-6);
   color: var(--muted);
   font-size: var(--text-xs);
   pointer-events: none;
   background: var(--term-bg);
   opacity: 1;
   transition: opacity 150ms var(--ease-out);
+}
+
+.tile-skel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(260px, 72%);
+}
+
+.tile-skel-line {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-1);
+  background: var(--tab);
+  animation: skel-pulse 1.4s ease-in-out infinite;
+}
+
+.tile-skel-line.w-85 { width: 85%; }
+.tile-skel-line.w-60 { width: 60%; }
+.tile-skel-line.w-45 { width: 45%; }
+
+@keyframes skel-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.85; }
 }
 
 .tile-loading.is-ready {
@@ -3635,7 +4183,8 @@ kbd {
   .state-working.pulse,
   .toast,
   .app-dialog.sheet,
-  .wall {
+  .wall,
+  .tile-skel-line {
     animation: none;
   }
   .sidebar,
@@ -3643,22 +4192,40 @@ kbd {
   .backdrop,
   .sidebar + .backdrop,
   .sidebar:not(.closed) + .backdrop,
+  .app.drawer-open .keys,
+  .side-search,
+  .side-resize::after,
   .app-dialog,
   .app-dialog::backdrop,
   .mode-pop,
+  .mode-item,
   .tree-caret,
   .cfg-caret,
+  .cfg-sum,
   .icon-btn,
   .head-btn,
   .base-link,
+  .ses-row,
+  .ws-head,
+  .row-btn,
+  .grip,
+  .more-btn,
+  .arch-toggle,
+  .harness-chip,
   .tab,
+  .tab-ink,
   .tab-menu,
   .tab-close,
   .btn,
+  .seg-btn,
+  .step-btn,
   .banner-retry,
   .nt-opt,
+  .qs-head,
+  .toast,
   .wall-preset,
   .wall-del,
+  .wall-sash::after,
   .tile,
   .tile-x,
   .tile-zoom,

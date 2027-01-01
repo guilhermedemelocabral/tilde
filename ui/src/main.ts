@@ -27,7 +27,7 @@ import { takeLaunchToken } from "./launch";
 import { createTerminalPane } from "./terminal";
 import { appShortcut, type AppShortcut } from "./term-keys";
 import { followVisualViewport } from "./viewport";
-import { closeTab as closeTabState, defaultSidebarOpen, isExternalTab, load, NARROW_PX, openTab, pruneFromViews, sameState, save, startOnWall, wallAllowed, type Tab, type UIState } from "./state";
+import { closeTab as closeTabState, defaultSidebarOpen, isExternalTab, load, moveTab as moveTabState, NARROW_PX, openTab, pruneFromViews, sameState, save, startOnWall, wallAllowed, type Tab, type UIState } from "./state";
 import { emptyStateText, findSession, Generation, hideTasks, sessionTitle, tabInfo, taskCounts } from "./view";
 import { createWall } from "./wall";
 import { wireDrag } from "./wall-input";
@@ -257,13 +257,18 @@ function paint(): void {
   renderMenuBadge(layout, waiting, ui.sidebarOpen);
   renderState(layout, ui, wallOn(), emptyContent(), narrow && ui.sidebarOpen);
   renderEmptyActions(live, waiting, wallOk());
+  const noSessions = listed && taskCounts(views).tasks === 0;
+  layout.emptyState.dataset.noSessions = noSessions ? "true" : "false";
   const noMachines = listed && machines.length === 0;
   layout.addProjectButton.disabled = noMachines;
   layout.addProjectButton.title = noMachines ? "Adicione uma máquina primeiro" : "";
+  layout.newSessionButton.title = noMachines ? "Adicione uma máquina primeiro" : "Nova tarefa (Alt+N)";
   renderTabs(layout, ui, views, actions, wallOk() ? { shown: wallOn(), open: () => update({ ...ui, wall: true }) } : null, machines);
   // A tarefa arquivada espera a janela do Desfazer (archive.ts): a linha some do menu, o resto da tela segue.
   renderSidebar(layout, machines, live, shown, actions, wallOk() ? wall.onWallKeys() : new Set(), { mode: menuHead.mode(), q: menuHead.query(), seen, list: firstListState(listed, listFailed) });
-  harness.render(harnessLaunchers(launchers), sessionOf(shown));
+  const curFound = shown ? findSession(views, shown) : null;
+  const ctxText = curFound ? `${curFound.view.workspace.alias} · ${curFound.view.workspace.dir}` : "";
+  harness.render(harnessLaunchers(launchers), sessionOf(shown), ctxText);
   const zoomed = wall.zoomed();
   pane.sync(shown, views, machines, { singleSocket: wallOn() });
   pane.retain(zoomed ? [...ui.tabs, zoomed] : ui.tabs);
@@ -292,6 +297,9 @@ const actions: Actions = {
   closeTab(i) {
     gen.bump();
     update(closeTabState(ui, i));
+  },
+  moveTab(from, to) {
+    update(moveTabState(ui, from, to));
   },
   refresh() {
     refresh();
@@ -428,11 +436,27 @@ const wall = createWall({
   refresh,
 });
 
-// Arrastar sessões do menu e das abas para os quadros do mural.
+// Arrastar sessões do menu, das abas e dos cabeçalhos do Mural (swap, reordenar abas, split 2×1).
 const wallDragOn = (): boolean => wallOn() && wall.zoomed() === null && !wall.editing();
 wireDrag({
-  sources: [layout.tabStrip, layout.wsList],
+  sources: [layout.tabStrip, layout.wsList, wall.gridEl],
   enabled: wallDragOn,
+  splitMain: layout.main,
+  canSplit: () => {
+    const cur = shownTab();
+    return !wallOn() && wallOk() && wall.ready() && cur !== null && !isExternalTab(cur);
+  },
+  onSplit: (dragged, side) => {
+    const cur = shownTab();
+    if (!cur || isExternalTab(cur)) return;
+    const left = side === "left" ? dragged : cur;
+    const right = side === "left" ? cur : dragged;
+    wall.openSplit(left, right);
+    update({ ...ui, wall: true });
+    showToast("Aberto lado a lado no Mural", { ms: 2500 });
+  },
+  canReorderTab: () => ui.tabs.length > 1,
+  onReorderTab: (from, to) => actions.moveTab?.(from, to),
   label: (t) => tabInfo(views, t, machines).title,
   onDrop: (t, i) => wall.drop(t, i),
 });
@@ -675,10 +699,14 @@ function openTaskPicker(fromSidebar: boolean, opts: { wallTile?: number; title?:
   );
 }
 
-// Cadastros: ⚙ (rodapé do menu) abre as configurações e "Adicionar projeto…" (rodapé) abre o navegador
-// de pastas. Mudanças recarregam a lista.
+// Cadastros: ⚙ (rodapé do menu) abre as configurações, ? abre atalhos e "Adicionar projeto…" abre pastas.
 layout.settingsButton.addEventListener("click", () => void openSettingsPanel());
+layout.shortcutsButton.addEventListener("click", () => openShortcutsDialog());
+layout.quickSwitchButton.addEventListener("click", () => openSwitcher());
 layout.addProjectButton.addEventListener("click", () => void pickFolder(() => refresh()));
+layout.sidebar.addEventListener("transitionend", (e) => {
+  if (e.target === layout.sidebar && e.propertyName === "width") pane.refit();
+});
 
 // Voltar à página: as marcas de lida de outra aba entram, a tarefa na tela fica lida e o tempo das linhas se
 // atualiza.

@@ -1,6 +1,7 @@
 // Editor do layout personalizado: grade base 2..8 × 2..8 e junção de quadradinhos por arrasto.
 // Toma o lugar da barra e da grade do mural (wall.ts esconde as duas). As regras são de wall-model.
 import { createWallLayout, type WallLayout } from "./api";
+import { confirmDialog } from "./choices";
 import { errorText, field, h } from "./dom";
 import { openDialog } from "./layout";
 import { showToast } from "./toast";
@@ -52,12 +53,26 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
   // Teclado: o cursor nos quadradinhos e, depois de Enter, o começo da seleção (wall-editor-keys).
   let keys: EditorKeys = { at: { r: 0, c: 0 }, anchor: null };
 
-  const colSel = h("select", { attrs: { "aria-label": "Colunas" } });
-  const rowSel = h("select", { attrs: { "aria-label": "Linhas" } });
-  for (let n = CUSTOM_MIN_SIDE; n <= MAX_SIDE; n++) {
-    colSel.append(h("option", { text: String(n), attrs: { value: String(n) } }));
-    rowSel.append(h("option", { text: String(n), attrs: { value: String(n) } }));
-  }
+  let colsVal = draft.cols;
+  let rowsVal = draft.rows;
+  const colRead = h("span", { cls: "step-val", text: String(colsVal), attrs: { "aria-live": "polite" } });
+  const rowRead = h("span", { cls: "step-val", text: String(rowsVal), attrs: { "aria-live": "polite" } });
+  const makeStepper = (label: string, get: () => number, read: HTMLElement, onStep: (next: number) => void): { el: HTMLElement; sync(): void } => {
+    const dec = h("button", { cls: "step-btn", text: "−", attrs: { type: "button", "aria-label": `Menos ${label}` } });
+    const inc = h("button", { cls: "step-btn", text: "+", attrs: { type: "button", "aria-label": `Mais ${label}` } });
+    const sync = (): void => {
+      const v = get();
+      read.textContent = String(v);
+      dec.disabled = v <= CUSTOM_MIN_SIDE;
+      inc.disabled = v >= MAX_SIDE;
+    };
+    dec.addEventListener("click", () => onStep(Math.max(CUSTOM_MIN_SIDE, get() - 1)));
+    inc.addEventListener("click", () => onStep(Math.min(MAX_SIDE, get() + 1)));
+    const el = h("span", { cls: "stepper", attrs: { role: "group", "aria-label": label } }, dec, read, inc);
+    return { el, sync };
+  };
+  const colStep = makeStepper("Colunas", () => colsVal, colRead, (n) => setDraft(resizeBase(draft, n, rowsVal)));
+  const rowStep = makeStepper("Linhas", () => rowsVal, rowRead, (n) => setDraft(resizeBase(draft, colsVal, n)));
   const count = h("span", { cls: "wall-note" });
   // aria-disabled, não disabled: continua no Tab e o motivo é lido (title no mouse, aviso no toque).
   const splitBtn = h("button", { cls: "btn", text: "Separar", attrs: { type: "button", title: SPLIT_WHY, "aria-disabled": "true" } });
@@ -68,9 +83,9 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     "div",
     { cls: "wall-bar wed-bar", attrs: { role: "toolbar", "aria-label": "Editor do layout" } },
     h("span", { cls: "wall-note", text: "Grade base" }),
-    colSel,
+    colStep.el,
     h("span", { cls: "wall-note", text: "×" }),
-    rowSel,
+    rowStep.el,
     count,
     splitBtn,
     clearBtn,
@@ -144,8 +159,10 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     items.push(cur);
     grid.replaceChildren(...items);
 
-    colSel.value = String(draft.cols);
-    rowSel.value = String(draft.rows);
+    colsVal = draft.cols;
+    rowsVal = draft.rows;
+    colStep.sync();
+    rowStep.sync();
     count.textContent = `${tileCount(draft)} quadros`;
     setSplitEnabled(sel !== null);
   }
@@ -167,12 +184,14 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     }
   }
 
+  let lastDragCell: Cell | null = null;
   grid.addEventListener("pointerdown", (e) => {
     if (!startsDrag(e.button, e.pointerType) || closed) return;
     clearFlash();
     drag = null;
     keys = { at: keys.at, anchor: null }; // o mouse assume: a seleção por teclado fica de lado
     start = cellAt(e);
+    lastDragCell = start;
     try {
       grid.setPointerCapture(e.pointerId);
     } catch {
@@ -184,6 +203,8 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
   grid.addEventListener("pointermove", (e) => {
     if (start === null) return;
     const b = cellAt(e);
+    if (lastDragCell && lastDragCell.r === b.r && lastDragCell.c === b.c) return;
+    lastDragCell = b;
     const p = dragPreview(draft, start, b);
     drag = p.text === "" ? null : { rect: p.rect, text: p.text, ok: p.ok };
     paint();
@@ -194,6 +215,7 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     const a = start;
     const b = cellAt(e);
     start = null;
+    lastDragCell = null;
     drag = null;
     if (a.r === b.r && a.c === b.c) {
       const i = mergeAt(draft, b);
@@ -223,6 +245,7 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
 
   grid.addEventListener("pointercancel", () => {
     start = null;
+    lastDragCell = null;
     drag = null;
     paint();
   });
@@ -278,8 +301,19 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     }
   });
 
-  colSel.addEventListener("change", () => setDraft(resizeBase(draft, Number(colSel.value), Number(rowSel.value))));
-  rowSel.addEventListener("change", () => setDraft(resizeBase(draft, Number(colSel.value), Number(rowSel.value))));
+  let confirmingClose = false;
+  const requestClose = (): void => {
+    if (closed || confirmingClose) return;
+    if (draft.merges.length === 0) {
+      opts.onClose();
+      return;
+    }
+    confirmingClose = true;
+    void confirmDialog("Descartar layout?", "As junções feitas ainda não foram salvas.", { ok: "Descartar" }).then((ok) => {
+      confirmingClose = false;
+      if (ok && !closed) opts.onClose();
+    });
+  };
   splitBtn.addEventListener("click", () => {
     if (sel === null) {
       showToast(SPLIT_WHY, { ms: 4000 });
@@ -289,14 +323,14 @@ export function openWallEditor(opts: EditorOpts): { close(): void } {
     say("Junção separada.");
   });
   clearBtn.addEventListener("click", () => setDraft(clearMerges(draft)));
-  cancelBtn.addEventListener("click", () => opts.onClose());
+  cancelBtn.addEventListener("click", requestClose);
   saveBtn.addEventListener("click", () => openSaveDialog());
 
   // Esc fecha o editor só quando nenhum diálogo está aberto (o Esc do diálogo fecha o diálogo).
   function onKey(e: KeyboardEvent): void {
     if (e.key !== "Escape" || closed || document.querySelector("dialog[open]")) return;
     e.preventDefault();
-    opts.onClose();
+    requestClose();
   }
   document.addEventListener("keydown", onKey);
 

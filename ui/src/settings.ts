@@ -21,7 +21,7 @@ import { HOSTKEYS_TITLE } from "./forms";
 import { errorText, h, type Child } from "./dom";
 import { ICON_CHEVRON, glyph } from "./icons";
 import { loadKeybarMode, saveKeybarMode, type KeybarMode } from "./keybar";
-import { openDialog, renderShortcutList } from "./layout";
+import { openDialog, openShortcutsDialog } from "./layout";
 import { authorizedKeysLine } from "./pubkey";
 import { parseFontSize } from "./reconnect";
 import { clip } from "./risk";
@@ -625,53 +625,94 @@ function pubkeySection(key: string): HTMLElement {
   );
 }
 
-// Tela: barra de teclas, tamanho da letra do terminal e atalhos de teclado.
+// Tela: barra de teclas (segmented control), tamanho da letra (stepper) e botão de atalhos de teclado.
 function screenSection(ctx: Ctx): HTMLElement {
-  const current = loadKeybarMode(ctx.storage);
+  let current = loadKeybarMode(ctx.storage);
   const options: [KeybarMode, string][] = [
-    ["auto", "Só no celular ou no tablet (padrão)"],
+    ["auto", "Só celular"],
     ["always", "Sempre"],
     ["never", "Nunca"],
   ];
-  const sel = h(
-    "select",
-    { attrs: { name: "keys" } },
-    ...options.map(([v, t]) => h("option", { attrs: { value: v, ...(v === current ? { selected: "" } : {}) }, text: t })),
-  ) as HTMLSelectElement;
-  sel.addEventListener("change", () => {
-    const v = sel.value === "always" || sel.value === "never" ? (sel.value as KeybarMode) : "auto";
-    saveKeybarMode(ctx.storage, v);
-    ctx.onKeybarMode();
+  const segBtns: HTMLButtonElement[] = [];
+  const syncSeg = (): void => {
+    for (let i = 0; i < options.length; i++) {
+      const on = options[i][0] === current;
+      segBtns[i].setAttribute("aria-checked", String(on));
+      segBtns[i].classList.toggle("on", on);
+      segBtns[i].tabIndex = on ? 0 : -1;
+    }
+  };
+  const seg = h("div", { cls: "seg-ctrl", attrs: { role: "radiogroup", "aria-label": "Barra de teclas (Esc, Ctrl, setas)" } });
+  options.forEach(([v, label], idx) => {
+    const btn = h("button", {
+      cls: "seg-btn",
+      text: label,
+      attrs: { type: "button", role: "radio", "aria-checked": String(v === current) },
+      on: {
+        click: () => {
+          current = v;
+          saveKeybarMode(ctx.storage, v);
+          ctx.onKeybarMode();
+          syncSeg();
+        },
+        keydown: (ev: Event) => {
+          const e = ev as KeyboardEvent;
+          if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+          e.preventDefault();
+          const next = e.key === "ArrowRight" ? (idx + 1) % options.length : (idx - 1 + options.length) % options.length;
+          current = options[next][0];
+          saveKeybarMode(ctx.storage, current);
+          ctx.onKeybarMode();
+          syncSeg();
+          segBtns[next].focus();
+        },
+      },
+    }) as HTMLButtonElement;
+    segBtns.push(btn);
+    seg.append(btn);
   });
+  syncSeg();
 
-  const curFont = savedFontSize(ctx.storage);
   const fontSizes = [10, 12, 13, 14, 15, 16, 18, 20, 22, 24];
-  const fontSel = h(
-    "select",
-    { attrs: { name: "fontSize" } },
-    ...fontSizes.map((sz) =>
-      h("option", {
-        attrs: { value: String(sz), ...(sz === curFont ? { selected: "" } : {}) },
-        text: sz === 14 ? `${sz} px (padrão)` : `${sz} px`,
-      }),
-    ),
-  ) as HTMLSelectElement;
-  fontSel.addEventListener("change", () => {
-    const sz = parseFontSize(fontSel.value);
+  let curFont = savedFontSize(ctx.storage);
+  let fontIdx = Math.max(0, fontSizes.indexOf(curFont));
+  const fontVal = h("span", { cls: "step-val step-val-wide", attrs: { "aria-live": "polite" } });
+  const fontDec = h("button", { cls: "step-btn", text: "−", attrs: { type: "button", "aria-label": "Diminuir letra do terminal" } }) as HTMLButtonElement;
+  const fontInc = h("button", { cls: "step-btn", text: "+", attrs: { type: "button", "aria-label": "Aumentar letra do terminal" } }) as HTMLButtonElement;
+  const applyFont = (idx: number): void => {
+    fontIdx = Math.max(0, Math.min(fontSizes.length - 1, idx));
+    curFont = parseFontSize(String(fontSizes[fontIdx]));
+    fontVal.textContent = curFont === 14 ? `${curFont} px (padrão)` : `${curFont} px`;
+    fontDec.disabled = fontIdx <= 0;
+    fontInc.disabled = fontIdx >= fontSizes.length - 1;
+  };
+  const commitFont = (idx: number): void => {
+    applyFont(idx);
     try {
-      ctx.storage.setItem("pier.fontSize", String(sz));
+      ctx.storage.setItem("pier.fontSize", String(curFont));
     } catch {
       // sem armazenamento
     }
     ctx.onFontSize?.();
+  };
+  fontDec.addEventListener("click", () => commitFont(fontIdx - 1));
+  fontInc.addEventListener("click", () => commitFont(fontIdx + 1));
+  applyFont(fontIdx);
+  const fontStepper = h("div", { cls: "stepper stepper-lg", attrs: { role: "group", "aria-label": "Tamanho da letra do terminal" } }, fontDec, fontVal, fontInc);
+
+  const shortcutsBtn = h("button", {
+    cls: "btn",
+    text: "Ver atalhos de teclado (?)",
+    attrs: { type: "button" },
+    on: { click: () => openShortcutsDialog() },
   });
 
   return section(
     "Tela",
-    h("label", { cls: "field" }, h("span", { cls: "field-label", text: "Tamanho da letra do terminal" }), fontSel),
-    h("label", { cls: "field" }, h("span", { cls: "field-label", text: "Barra de teclas (Esc, Ctrl, setas)" }), sel),
+    h("div", { cls: "field" }, h("span", { cls: "field-label", text: "Tamanho da letra do terminal" }), fontStepper),
+    h("div", { cls: "field" }, h("span", { cls: "field-label", text: "Barra de teclas (Esc, Ctrl, setas)" }), seg),
     h("p", { cls: "hint", text: "O teclado do celular não tem Esc, Ctrl nem setas; a barra repõe essas teclas. No computador, com o teclado inteiro debaixo dos dedos, ela só come tela." }),
-    h("div", { cls: "field" }, h("span", { cls: "field-label", text: "Atalhos de teclado" }), renderShortcutList()),
+    h("div", { cls: "field" }, h("span", { cls: "field-label", text: "Atalhos de teclado" }), h("div", { cls: "row-actions row-start" }, shortcutsBtn)),
   );
 }
 
