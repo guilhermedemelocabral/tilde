@@ -1,6 +1,6 @@
 // Monta a estrutura da tela: barra superior, menu lateral, área principal e barra de teclas.
 import { bindError } from "./dom";
-import { ICON_CLOSE, ICON_GEAR, ICON_GROUP, ICON_MENU, ICON_PLUS, ICON_SEARCH } from "./icons";
+import { ICON_CLOSE, ICON_GEAR, ICON_GROUP, ICON_HELP, ICON_MENU, ICON_PLUS, ICON_SEARCH } from "./icons";
 import { waitBadge, waitText } from "./menu-model";
 import { findByFk, focusKeysOf, LIST_ID, menuStop, returnTarget } from "./menu-nav";
 import { EMPTY_HINT } from "./term-keys";
@@ -14,6 +14,7 @@ export interface Layout {
   tabStrip: HTMLElement; // #tab-strip, abas na barra superior
   menuButton: HTMLButtonElement; // #menu-btn, ☰
   menuBadge: HTMLElement; // #menu-badge, o número de tarefas esperando você no canto do ☰
+  quickSwitchButton: HTMLButtonElement; // #quick-switch-btn, gatilho visível de Alt+K
   newSessionButton: HTMLButtonElement; // #new-session-btn, + da barra superior (Nova tarefa)
   sidebar: HTMLElement; // #sidebar
   modeLabel: HTMLElement; // #menu-mode-label, o modo ao lado de "Tarefas" (vazio em Por máquina)
@@ -26,6 +27,7 @@ export interface Layout {
   sideFoot: HTMLElement; // #side-foot, arquivadas e encerrar a aba ativa
   menuCloseButton: HTMLButtonElement; // #menu-close-btn, × para fechar a gaveta em telas estreitas
   addProjectButton: HTMLButtonElement; // #add-project-btn, "Adicionar projeto…" no rodapé
+  shortcutsButton: HTMLButtonElement; // #shortcuts-btn, ? dos atalhos de teclado
   settingsButton: HTMLButtonElement; // #settings-btn, engrenagem do rodapé
   resizeHandle: HTMLElement; // #menu-resize, alça da largura na borda direita do menu
   backdrop: HTMLElement; // #backdrop, fundo escurecido em telas estreitas
@@ -48,12 +50,13 @@ export function mountLayout(root: HTMLElement): Layout {
         <h1 class="sr-only">Tilde</h1>
         <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu" title="Menu" aria-expanded="true" aria-controls="sidebar">${ICON_MENU}<span class="wait-badge menu-badge" id="menu-badge" aria-hidden="true" hidden></span></button>
         <div class="tabs" id="tab-strip"></div>
-        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N / Ctrl+Shift+K)">${ICON_PLUS}</button>
+        <button type="button" class="icon-btn top-qs-btn" id="quick-switch-btn" aria-label="Troca rápida (Alt+K)" title="Troca rápida (Alt+K)">${ICON_SEARCH}<kbd class="top-kbd" aria-hidden="true">Alt+K</kbd></button>
+        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N)">${ICON_PLUS}</button>
       </header>
       <div class="body">
         <aside class="sidebar" id="sidebar" aria-label="Tarefas">
           <div class="side-head">
-            <h2 class="side-title">Tarefas<span class="side-mode" id="menu-mode-label"></span></h2>
+            <h2 class="side-title"><span class="brand-mark" aria-hidden="true">~</span>Tarefas<span class="side-mode" id="menu-mode-label"></span></h2>
             <span class="side-actions">
               <button type="button" class="head-btn" id="menu-search-btn" aria-label="Buscar" title="Buscar (Alt+/)" aria-expanded="false" aria-controls="menu-search-row">${ICON_SEARCH}</button>
               <button type="button" class="head-btn" id="menu-mode-btn" aria-label="Modo do menu" title="Modo do menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-modes">${ICON_GROUP}</button>
@@ -61,14 +64,21 @@ export function mountLayout(root: HTMLElement): Layout {
             </span>
             <div class="mode-pop" id="menu-modes" role="menu" aria-label="Modo do menu" hidden></div>
           </div>
-          <div class="side-search" id="menu-search-row" hidden>
-            <input type="search" id="menu-search" placeholder="Tarefa, projeto ou máquina" aria-label="Buscar tarefas" autocomplete="off" spellcheck="false">
+          <div class="side-search" id="menu-search-row" inert>
+            <div class="side-search-inner">
+              <div class="side-search-pad">
+                <input type="search" id="menu-search" placeholder="Tarefa, projeto ou máquina" aria-label="Buscar tarefas" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
           </div>
           <div class="ws-list" id="${LIST_ID}"></div>
           <div class="side-foot" id="side-foot"></div>
           <div class="side-base">
             <button type="button" class="base-link" id="add-project-btn">Adicionar projeto…</button>
-            <button type="button" class="head-btn" id="settings-btn" aria-label="Configurações" title="Configurações">${ICON_GEAR}</button>
+            <span class="side-base-actions">
+              <button type="button" class="head-btn" id="shortcuts-btn" aria-label="Atalhos de teclado (?)" title="Atalhos de teclado (?)">${ICON_HELP}</button>
+              <button type="button" class="head-btn" id="settings-btn" aria-label="Configurações" title="Configurações">${ICON_GEAR}</button>
+            </span>
           </div>
           <div class="side-resize" id="menu-resize" role="separator" aria-orientation="vertical" aria-label="Largura do menu" title="Arrastar para ajustar a largura do menu" tabindex="0"></div>
         </aside>
@@ -111,6 +121,7 @@ export function mountLayout(root: HTMLElement): Layout {
     tabStrip: q("#tab-strip"),
     menuButton: q<HTMLButtonElement>("#menu-btn"),
     menuBadge: q("#menu-badge"),
+    quickSwitchButton: q<HTMLButtonElement>("#quick-switch-btn"),
     newSessionButton: q<HTMLButtonElement>("#new-session-btn"),
     sidebar: q("#sidebar"),
     modeLabel: q("#menu-mode-label"),
@@ -123,6 +134,7 @@ export function mountLayout(root: HTMLElement): Layout {
     sideFoot: q("#side-foot"),
     menuCloseButton: q<HTMLButtonElement>("#menu-close-btn"),
     addProjectButton: q<HTMLButtonElement>("#add-project-btn"),
+    shortcutsButton: q<HTMLButtonElement>("#shortcuts-btn"),
     settingsButton: q<HTMLButtonElement>("#settings-btn"),
     resizeHandle: q("#menu-resize"),
     backdrop: q("#backdrop"),
@@ -148,10 +160,13 @@ export function renderState(
   narrowDrawer = false,
 ): void {
   l.sidebar.classList.toggle("closed", !s.sidebarOpen);
+  l.sidebar.inert = !s.sidebarOpen;
+  l.root.classList.toggle("drawer-open", narrowDrawer);
   l.menuButton.setAttribute("aria-expanded", String(s.sidebarOpen));
   l.main.inert = narrowDrawer;
   l.keybar.inert = narrowDrawer;
   l.tabStrip.inert = narrowDrawer;
+  l.quickSwitchButton.inert = narrowDrawer;
   l.newSessionButton.inert = narrowDrawer;
   l.emptyState.hidden = s.tabs.length > 0 || wallShown || empty === null;
   if (empty === null) return;
@@ -317,8 +332,26 @@ export function openDialog(content: HTMLElement, form: DialogForm = "center"): H
   const opener = resolveOpener(focusedControl(), host, (x) => openers.get(x));
   openers.set(d, opener);
   d.addEventListener("close", () => {
-    d.remove();
+    d.inert = true;
     returnFocus(opener);
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !d.isConnected) {
+      d.remove();
+      return;
+    }
+    let removed = false;
+    const finish = (): void => {
+      if (removed) return;
+      removed = true;
+      clearTimeout(timer);
+      d.removeEventListener("transitionend", onEnd);
+      d.remove();
+    };
+    const onEnd = (e: TransitionEvent): void => {
+      if (e.target === d && (e.propertyName === "opacity" || e.propertyName === "transform")) finish();
+    };
+    const timer = setTimeout(finish, 220);
+    d.addEventListener("transitionend", onEnd);
   });
   const anchor = form === "menu" ? menuAnchor(host !== null && anchorRects.has(host), opener, focusedControl(), recentPress()) : null;
   const place = shapeDialog(d, form, anchor, host ? (anchorRects.get(host) ?? null) : null);
@@ -396,7 +429,7 @@ export function tokenPrompt(onSubmit: (token: string) => Promise<void>): TokenPr
   form.className = "modal";
   form.innerHTML = `
     <h2 id="token-title">Token de acesso</h2>
-    <p class="msg">Gere um token com pier token mint &lt;rótulo&gt; e cole abaixo.</p>
+    <p class="msg">Cole o token gerado com <code>pier token mint &lt;rótulo&gt;</code>.</p>
     <input type="password" name="token" aria-label="Token de acesso" autocomplete="off" spellcheck="false" required>
     <p class="msg danger line" role="alert"></p>
     <button type="submit" class="primary">Entrar</button>`;

@@ -2,7 +2,7 @@
 // As funções switcherItems e filterSwitcher são puras (testadas no node).
 import type { Machine, WorkspaceView } from "./api";
 import { h } from "./dom";
-import { stateIcon, type SessionState as IconState } from "./icons";
+import { glyph, ICON_SEARCH, stateIcon, type SessionState as IconState } from "./icons";
 import { openDialog } from "./layout";
 import { matches } from "./menu-model";
 import { makeExternalTab, type Tab } from "./state";
@@ -170,15 +170,28 @@ export function openQuickSwitcher(opts: QuickSwitcherOpts): HTMLDialogElement {
   });
   const empty = h("p", { cls: "nt-empty", attrs: { role: "status", hidden: "" } });
   const scroller = h("div", { cls: "nt-scroll qs-scroll", attrs: { role: "group" } });
+  const syncFade = (): void => {
+    const over = scroller.scrollHeight > scroller.clientHeight + 4;
+    scroller.classList.toggle("fade-t", over && scroller.scrollTop > 4);
+    scroller.classList.toggle("fade-b", over && scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 4);
+  };
+  scroller.addEventListener("scroll", syncFade, { passive: true });
   const list = h("div", { cls: "nt-list", attrs: { id: "qs-list", role: "listbox", "aria-label": "Resultados" } }, scroller);
-  const closeBtn = h("button", { cls: "btn", text: "Fechar", attrs: { type: "button" } });
+  const escBtn = h("button", { cls: "qs-esc-btn", attrs: { type: "button", "aria-label": "Fechar troca rápida", title: "Fechar (Esc)" } }, h("kbd", { cls: "qs-kbd", text: "Esc" }));
+  const closeBtn = h("button", { cls: "btn qs-close-touch", text: "Fechar", attrs: { type: "button" } });
 
   const dialog = openDialog(
     h(
       "div",
       { cls: "cfg nt qs" },
-      h("h2", { text: "Troca rápida" }),
-      h("div", { cls: "field" }, input),
+      h("h2", { cls: "sr-only", text: "Troca rápida" }),
+      h(
+        "div",
+        { cls: "qs-head" },
+        glyph(ICON_SEARCH, "qs-search-ic"),
+        input,
+        escBtn,
+      ),
       empty,
       list,
       h(
@@ -191,6 +204,7 @@ export function openQuickSwitcher(opts: QuickSwitcherOpts): HTMLDialogElement {
     "ask",
   );
   dialog.classList.add("mid");
+  escBtn.addEventListener("click", () => dialog.close());
   closeBtn.addEventListener("click", () => dialog.close());
 
   const setActive = (i: number, scroll: boolean): void => {
@@ -275,6 +289,8 @@ export function openQuickSwitcher(opts: QuickSwitcherOpts): HTMLDialogElement {
     empty.hidden = filtered.length > 0;
     empty.textContent = filtered.length > 0 ? "" : `Nenhum resultado para “${input.value.trim()}”.`;
     setActive(filtered.length > 0 ? 0 : -1, false);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncFade);
+    else syncFade();
   };
 
   input.addEventListener("input", render);

@@ -14,6 +14,7 @@ import { CELL_RATIO_MIN, ConnectQueue, FIT_MAX_ROWS, FIT_RATIO_MIN, WALL_CONNECT
 import { FONT_FAMILY } from "./terminal";
 import { createTileTerm, type TileTerm } from "./wall-tile";
 import { structureKey, termKeysWanted } from "./wall-rebuild";
+import { applySplitterDelta, boundarySegments, defaultWeights, loadRatios, normalizeWeights, ratioKey, saveRatios, SPLIT_STEP_FRAC, weightsCss, type RatioMap } from "./wall-split";
 import { ZOOM_HINT, type AppShortcut } from "./term-keys";
 import { blockUntil, blocksPointer, escLeavesZoom } from "./wall-input";
 import { onDemand } from "./lazy";
@@ -43,10 +44,12 @@ export interface WallFrames {
 }
 
 export interface WallCtl {
+  gridEl: HTMLElement; // .wall-grid, fonte de arrasto entre quadros pelo cabeçalho
   load(): Promise<void>; // GET /api/wall; erro fica na barra do mural. Depois relê ao voltar à página
-  setActive(on: boolean): void; // false: esconde, desconecta os quadros, sai do ampliado e do editor
+  setActive(on: boolean): void; // false: esconde, sai do ampliado/editor e agenda liberação após grace period
   sync(views: WorkspaceView[], listedAt: number): void; // a cada pintura; listedAt: quando a listagem foi pedida
   drop(t: Tab, tile: number): void; // arrastar uma sessão para um quadro (wall-input)
+  openSplit(left: Tab, right: Tab): void; // abrir duas tarefas lado a lado (2×1) no Mural
   zoomed(): Tab | null; // a sessão ampliada, ou null
   editing(): boolean; // true com o editor do Personalizado aberto
   onWallKeys(): Set<string>;
@@ -65,6 +68,8 @@ export type WallPort = Pick<WallCtl, "has" | "frames" | "put" | "take" | "placeN
 
 const PAUSED_MSG = `Pausado: o mural mostra até ${WALL_LIVE_MAX} quadros ao vivo. Duplo clique amplia.`;
 const SAVE_DELAY_MS = 300;
+// Mantém xterms/sockets do Mural vivos por 25 s ao consultar outra aba, evitando "Conectando…" na volta.
+const WALL_IDLE_RELEASE_MS = 25_000;
 // Tarefa recém-criada que a lista do motor ainda não trouxe: o Mural espera até aqui, depois desiste.
 const NEW_TASK_WAIT_MS = 20_000;
 // Redimensionar: a grade se ajusta na hora; trocar colunas espera a área parar de mudar, para não
@@ -150,7 +155,11 @@ function describe(slot: Slot, paused: boolean, views: WorkspaceView[]): Desc {
   if (view?.error) return { ...base, kind: "offline", msg: `Sem conexão com ${view.workspace.alias}.`, session: null };
   if (!found) return { ...base, kind: "offline", msg: GONE_TILE_MSG, session: null };
   const session = found.view.sessions[found.index];
-  if (session.state === "interrupted") return { ...base, kind: "interrupted", msg: "Interrompida.", session };
+  if (session.state === "interrupted") {
+    const what = session.cmd.trim() !== "" ? session.cmd.trim() : "";
+    const msg = what !== "" ? `${what} · interrompida.` : "Sessão interrompida.";
+    return { ...base, kind: "interrupted", msg, session };
+  }
   return { ...base, kind: "live", msg: "", session };
 }
 
@@ -165,6 +174,12 @@ export function createWall(opts: WallOpts): WallCtl {
   let lastViews: WorkspaceView[] = [];
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
+  let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+  let ratios: RatioMap = loadRatios(opts.storage);
+  let colWeights: number[] = [1];
+  let rowWeights: number[] = [1];
+  let curRatioKey = "";
+  let curTiles: WallRect[] = [];
   let structKey = ""; // estrutura da grade: quando muda, a grade é refeita
   let contentKey = ""; // título, estado e mensagens da última pintura
   let lastDescs: Desc[] = []; // o que cada quadro mostra agora (lido pelos cliques)
@@ -214,10 +229,12 @@ export function createWall(opts: WallOpts): WallCtl {
     list[next]?.focus();
   });
   const grid = h("div", { cls: "wall-grid" });
+  const sashLayer = h("div", { cls: "wall-sashes" });
+  const gridWrap = h("div", { cls: "wall-grid-wrap" }, grid, sashLayer);
   // Nota da barra (contagem ou erro): região viva que existe desde o começo e nunca sai da barra; só o texto muda.
   const noteEl = h("span", { cls: "wall-note", attrs: { role: "status" } });
   // Área do mural: ocupa o espaço; a grade fica centralizada nela no tamanho que gridBox calcula.
-  const fit = h("div", { cls: "wall-fit" }, grid);
+  const fit = h("div", { cls: "wall-fit" }, gridWrap);
   const section = h("section", { cls: "wall" }, bar, fit);
   section.hidden = true;
   opts.main.append(section);
@@ -239,6 +256,185 @@ export function createWall(opts: WallOpts): WallCtl {
     // box-sizing é border-box (styles.css): o padding entra no tamanho declarado.
     grid.style.width = `${box.w + padW}px`;
     grid.style.height = `${box.h + padH}px`;
+    gridWrap.style.width = `${box.w + padW}px`;
+    gridWrap.style.height = `${box.h + padH}px`;
+    positionSashes();
+  }
+
+  function applyWeightsToGrid(): void {
+    grid.style.gridTemplateColumns = weightsCss(colWeights);
+    grid.style.gridTemplateRows = weightsCss(rowWeights);
+    positionSashes();
+  }
+
+  function saveCurrentRatios(): void {
+    if (!curRatioKey) return;
+    ratios = { ...ratios, [curRatioKey]: { cols: colWeights, rows: rowWeights } };
+    saveRatios(opts.storage, ratios);
+  }
+
+  function resetCurrentRatios(): void {
+    colWeights = defaultWeights(gridCols);
+    rowWeights = defaultWeights(gridRows);
+    if (curRatioKey) {
+      const next = { ...ratios };
+      delete next[curRatioKey];
+      ratios = next;
+      saveRatios(opts.storage, ratios);
+    }
+    applyWeightsToGrid();
+  }
+
+  function loadWeightsFor(lay: WallLayout): void {
+    curRatioKey = ratioKey(lay.id, lay.cols, lay.rows);
+    const saved = ratios[curRatioKey];
+    colWeights = saved ? normalizeWeights(saved.cols, lay.cols) : defaultWeights(lay.cols);
+    rowWeights = saved ? normalizeWeights(saved.rows, lay.rows) : defaultWeights(lay.rows);
+  }
+
+  function trackStarts(weights: readonly number[], innerPx: number, count: number): { sizes: number[]; starts: number[] } {
+    const gapTotal = Math.max(0, count - 1) * WALL_GRID_GAP;
+    const avail = Math.max(0, innerPx - gapTotal);
+    const sum = weights.reduce((a, b) => a + b, 0) || count;
+    const sizes = weights.map((w) => (avail * w) / sum);
+    const starts: number[] = [];
+    let acc = 0;
+    for (let i = 0; i < sizes.length; i++) {
+      starts.push(acc);
+      acc += sizes[i] + WALL_GRID_GAP;
+    }
+    return { sizes, starts };
+  }
+
+  function renderSashes(): void {
+    const segs = boundarySegments(gridCols, gridRows, curTiles);
+    sashLayer.replaceChildren(
+      ...segs.map((seg) => {
+        const el = h("div", {
+          cls: `wall-sash ${seg.axis}`,
+          attrs: {
+            role: "separator",
+            "aria-orientation": seg.axis === "col" ? "vertical" : "horizontal",
+            "aria-label": seg.axis === "col" ? "Redimensionar colunas" : "Redimensionar linhas",
+            title: "Arrastar para redimensionar (duplo clique iguala)",
+            tabindex: "0",
+            "data-axis": seg.axis,
+            "data-index": String(seg.index),
+            "data-start": String(seg.start),
+            "data-end": String(seg.end),
+          },
+        });
+        el.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          resetCurrentRatios();
+        });
+        el.addEventListener("keydown", (e) => {
+          const isCol = seg.axis === "col";
+          if (e.key === "Home") {
+            e.preventDefault();
+            resetCurrentRatios();
+            return;
+          }
+          const delta =
+            isCol && e.key === "ArrowLeft" ? -SPLIT_STEP_FRAC
+            : isCol && e.key === "ArrowRight" ? SPLIT_STEP_FRAC
+            : !isCol && e.key === "ArrowUp" ? -SPLIT_STEP_FRAC
+            : !isCol && e.key === "ArrowDown" ? SPLIT_STEP_FRAC
+            : 0;
+          if (delta === 0) return;
+          e.preventDefault();
+          if (isCol) colWeights = applySplitterDelta(colWeights, seg.index, delta, 1);
+          else rowWeights = applySplitterDelta(rowWeights, seg.index, delta, 1);
+          applyWeightsToGrid();
+          saveCurrentRatios();
+        });
+        el.addEventListener("pointerdown", (e) => {
+          if (e.pointerType !== "touch" && e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const isCol = seg.axis === "col";
+          const startPos = isCol ? e.clientX : e.clientY;
+          const startWeights = isCol ? [...colWeights] : [...rowWeights];
+          const cs = getComputedStyle(grid);
+          const totalPx = isCol
+            ? Math.max(1, grid.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight))
+            : Math.max(1, grid.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom));
+          try {
+            el.setPointerCapture(e.pointerId);
+          } catch {
+            // segue sem captura
+          }
+          el.classList.add("is-dragging");
+          document.body.classList.add(isCol ? "wall-resizing-col" : "wall-resizing-row");
+          const onMove = (ev: PointerEvent): void => {
+            if (ev.pointerId !== e.pointerId) return;
+            const d = (isCol ? ev.clientX : ev.clientY) - startPos;
+            const next = applySplitterDelta(startWeights, seg.index, d, totalPx);
+            if (isCol) colWeights = next;
+            else rowWeights = next;
+            applyWeightsToGrid();
+          };
+          const onEnd = (ev: PointerEvent): void => {
+            if (ev.pointerId !== e.pointerId) return;
+            el.removeEventListener("pointermove", onMove);
+            el.removeEventListener("pointerup", onEnd);
+            el.removeEventListener("pointercancel", onEnd);
+            el.classList.remove("is-dragging");
+            document.body.classList.remove("wall-resizing-col", "wall-resizing-row");
+            saveCurrentRatios();
+          };
+          el.addEventListener("pointermove", onMove);
+          el.addEventListener("pointerup", onEnd);
+          el.addEventListener("pointercancel", onEnd);
+        });
+        return el;
+      }),
+    );
+    positionSashes();
+  }
+
+  function positionSashes(): void {
+    const sashes = sashLayer.children;
+    if (sashes.length === 0) return;
+    const cs = getComputedStyle(grid);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const padT = parseFloat(cs.paddingTop) || 0;
+    const padB = parseFloat(cs.paddingBottom) || 0;
+    const innerW = Math.max(0, grid.clientWidth - padL - padR);
+    const innerH = Math.max(0, grid.clientHeight - padT - padB);
+    const cols = trackStarts(colWeights, innerW, gridCols);
+    const rows = trackStarts(rowWeights, innerH, gridRows);
+    for (const node of Array.from(sashes) as HTMLElement[]) {
+      const axis = node.dataset.axis;
+      const idx = Number(node.dataset.index);
+      const start = Number(node.dataset.start);
+      const end = Number(node.dataset.end);
+      if (axis === "col") {
+        const x = padL + cols.starts[idx] - WALL_GRID_GAP / 2;
+        const y0 = padT + rows.starts[start];
+        const y1 = padT + rows.starts[end - 1] + rows.sizes[end - 1];
+        node.style.left = `${x - 4}px`;
+        node.style.top = `${y0}px`;
+        node.style.width = "8px";
+        node.style.height = `${Math.max(0, y1 - y0)}px`;
+      } else {
+        const y = padT + rows.starts[idx] - WALL_GRID_GAP / 2;
+        const x0 = padL + cols.starts[start];
+        const x1 = padL + cols.starts[end - 1] + cols.sizes[end - 1];
+        node.style.left = `${x0}px`;
+        node.style.top = `${y - 4}px`;
+        node.style.width = `${Math.max(0, x1 - x0)}px`;
+        node.style.height = "8px";
+      }
+      const weights = axis === "col" ? colWeights : rowWeights;
+      const sum = weights.reduce((a, b) => a + b, 0) || weights.length;
+      const pct = Math.round(((weights[idx - 1] ?? 1) / sum) * 100);
+      node.setAttribute("aria-valuemin", "15");
+      node.setAttribute("aria-valuemax", "85");
+      node.setAttribute("aria-valuenow", String(pct));
+    }
   }
   // Mudou a área: a grade se ajusta na hora; a grade automática pode ganhar ou perder colunas, então
   // depois de RESIZE_SETTLE_MS repinta tudo (apply só refaz a grade quando a estrutura muda).
@@ -285,9 +481,9 @@ export function createWall(opts: WallOpts): WallCtl {
     const padW = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
     const padH = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const side = getComputedStyle(opts.sidebar);
-    // Fechado em tela larga: devolve a largura dele. Em tela estreita ele cobre o Mural (absolute).
+    // Fechado em tela larga: devolve a largura salva (--menu-w), pois width computado é 0 durante o colapso.
     const closed = opts.sidebar.classList.contains("closed") && side.position !== "absolute";
-    const reserve = closed ? parseFloat(side.width) || 0 : 0;
+    const reserve = closed ? parseFloat(side.getPropertyValue("--menu-w")) || 240 : 0;
     let w = fit.clientWidth - padW;
     let hh = fit.clientHeight - padH;
     const shown = w > 0 && hh > 0;
@@ -767,19 +963,35 @@ export function createWall(opts: WallOpts): WallCtl {
         "div",
         { cls: "tile-body" },
         h("p", { cls: "tile-msg", text: d.msg, attrs: { role: "status" } }),
-        h("button", {
-          cls: "btn",
-          text: "Reabrir…",
-          attrs: { type: "button" },
-          on: {
-            click: (e) => {
-              e.stopPropagation();
-              // Lê o estado mais novo do quadro, não o da construção.
-              const cur = lastDescs[i];
-              if (cur?.view && cur.session) opts.onInterrupted(cur.view, cur.session);
+        h(
+          "div",
+          { cls: "tile-msg-actions" },
+          h("button", {
+            cls: "btn primary",
+            text: "Reabrir…",
+            attrs: { type: "button" },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                // Lê o estado mais novo do quadro, não o da construção.
+                const cur = lastDescs[i];
+                if (cur?.view && cur.session) opts.onInterrupted(cur.view, cur.session);
+              },
             },
-          },
-        }),
+          }),
+          h("button", {
+            cls: "btn",
+            text: "Ações…",
+            attrs: { type: "button" },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                const cur = lastDescs[i];
+                if (cur?.view && cur.session) opts.onMenu(cur.view, cur.session);
+              },
+            },
+          }),
+        ),
       );
     }
     if (d.kind === "offline" && d.view?.error && opts.onReconnect) {
@@ -832,10 +1044,14 @@ export function createWall(opts: WallOpts): WallCtl {
     tile.style.gridArea = gridArea(rect);
     tile.dataset.state = d.state; // para trocar o ícone só quando o estado muda
     if (!empty) {
+      const canMove = d.tab !== null && !d.tab.wsId.startsWith("ext:");
       tile.append(
         h(
           "div",
-          { cls: "tile-head" },
+          {
+            cls: canMove ? "tile-head is-draggable" : "tile-head",
+            ...(canMove && d.tab ? { attrs: { "data-ws": d.tab.wsId, "data-sid": d.tab.sid, title: "Arrastar para trocar de quadro" } } : {}),
+          },
           stateIcon(d.state),
           whereEl("tile-title", d.title, d.machine),
           zoomable(d) ? zoomButton(i) : null,
@@ -876,17 +1092,20 @@ export function createWall(opts: WallOpts): WallCtl {
   // Refaz a grade. Se o foco estava num quadro (ou no terminal dele), volta para o mesmo quadro.
   function renderGrid(lay: WallLayout | null, tiles: WallRect[], descs: Desc[]): void {
     const focus = focusedTile();
+    curTiles = tiles;
     if (lay) {
-      grid.style.gridTemplateColumns = `repeat(${lay.cols}, 1fr)`;
-      grid.style.gridTemplateRows = `repeat(${lay.rows}, 1fr)`;
       gridCols = lay.cols;
       gridRows = lay.rows;
+      loadWeightsFor(lay);
+      grid.style.gridTemplateColumns = weightsCss(colWeights);
+      grid.style.gridTemplateRows = weightsCss(rowWeights);
       gridRatioMin = isFitId(lay.id) ? FIT_RATIO_MIN : CELL_RATIO_MIN;
       fitGrid();
     }
     // O convite a arrastar aparece no primeiro quadro vazio; os demais ficam só com a moldura.
     const firstEmpty = descs.findIndex((d) => d.kind === "empty");
     grid.replaceChildren(...tiles.map((t, i) => tileEl(t, i, descs[i], i === firstEmpty)));
+    renderSashes();
     if (focus) {
       const next = grid.querySelector<HTMLElement>(`[data-tile="${focus.index}"]`);
       if (!next) return;
@@ -963,7 +1182,7 @@ export function createWall(opts: WallOpts): WallCtl {
   // Pinta o mural com o estado atual: quadros ao vivo (TileTerm), grade e barra.
   function apply(vs: WorkspaceView[]): void {
     if (!active) {
-      release();
+      // A liberação de sockets/xterms ocorre após o grace period agendado em setActive(false).
       return;
     }
     // Tamanho da grade antes de qualquer quadro medir: sem isso o quadro pode ler uma área antiga.
@@ -1132,10 +1351,16 @@ export function createWall(opts: WallOpts): WallCtl {
   });
 
   return {
+    gridEl: grid,
     load,
     setActive(on) {
       active = on;
-      if (!on) {
+      if (on) {
+        if (releaseTimer !== null) {
+          clearTimeout(releaseTimer);
+          releaseTimer = null;
+        }
+      } else {
         zoom = null; // outra aba: sai do ampliado
         if (editor !== null) {
           editor.close();
@@ -1143,10 +1368,24 @@ export function createWall(opts: WallOpts): WallCtl {
           bar.hidden = false;
           fit.hidden = false;
         }
+        if (releaseTimer === null) {
+          releaseTimer = setTimeout(() => {
+            releaseTimer = null;
+            if (!active) release();
+          }, WALL_IDLE_RELEASE_MS);
+        }
       }
       section.hidden = !on || zoom !== null;
-      // Sem apply(): quem chama (main.paint) pede sync() logo depois, e ele pinta uma vez só. Escondido, libera já.
-      if (!on) release();
+    },
+    openSplit(left, right) {
+      if (!doc) return;
+      if (!isFitId(layoutId)) change({ kind: "layout", id: FIT_ID });
+      const at0 = slots[0] ?? null;
+      const at1 = slots[1] ?? null;
+      change({ kind: "put", tab: left, tile: 0, over: at0 === null ? null : slotKey(at0) });
+      const nextAt1 = slots[1] ?? at1;
+      change({ kind: "put", tab: right, tile: 1, over: nextAt1 === null ? null : slotKey(nextAt1) });
+      opts.onChange();
     },
     sync(views, listedAt) {
       lastViews = views;

@@ -74,8 +74,19 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
 
   const xtermBox = h("div", { cls: "tile-xterm" });
   xtermBox.style.transformOrigin = "0 0";
-  // Estado discreto enquanto o primeiro byte do PTY não chega (sem aria-live por quadro para não inundar leitores).
-  const loadingEl = h("div", { cls: "tile-loading", text: "Conectando…" });
+  // Skeleton discreto enquanto o primeiro byte do PTY não chega (sem aria-live por quadro para não inundar leitores).
+  const loadingEl = h(
+    "div",
+    { cls: "tile-loading" },
+    h(
+      "div",
+      { cls: "tile-skel", attrs: { "aria-hidden": "true" } },
+      h("span", { cls: "tile-skel-line w-60" }),
+      h("span", { cls: "tile-skel-line w-85" }),
+      h("span", { cls: "tile-skel-line w-45" }),
+    ),
+    h("span", { cls: "tile-loading-label", text: "Conectando…" }),
+  );
   // Faixa "Reconectando…": fora da caixa escalada do xterm, cobre o topo do quadro.
   const banner = createLinkBanner("tile");
   const el = h("div", { cls: "tile-term" }, xtermBox, loadingEl, banner.el);

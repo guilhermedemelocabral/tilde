@@ -28,8 +28,11 @@ export function wireMenuHead(l: Layout, storage: Storage, onChange: () => void):
   let q = "";
 
   // --- busca ---
+  let searchOpen = false;
   const setSearch = (open: boolean): void => {
-    l.searchRow.hidden = !open;
+    searchOpen = open;
+    l.searchRow.classList.toggle("is-open", open);
+    l.searchRow.inert = !open;
     l.searchButton.setAttribute("aria-expanded", String(open));
     l.searchButton.classList.toggle("on", open);
   };
@@ -42,7 +45,7 @@ export function wireMenuHead(l: Layout, storage: Storage, onChange: () => void):
     if (had) onChange();
   };
   l.searchButton.addEventListener("click", () => {
-    if (!l.searchRow.hidden) {
+    if (searchOpen) {
       closeSearch();
       return;
     }
@@ -103,7 +106,14 @@ export function wireMenuHead(l: Layout, storage: Storage, onChange: () => void):
     if (to) closeModes(false);
   };
 
+  let modeCloseTimer: ReturnType<typeof setTimeout> | null = null;
+
   function openModes(): void {
+    if (modeCloseTimer !== null) {
+      clearTimeout(modeCloseTimer);
+      modeCloseTimer = null;
+    }
+    l.modePop.classList.remove("is-closing");
     l.modePop.replaceChildren(
       ...MODE_ORDER.map((m) =>
         h(
@@ -136,17 +146,27 @@ export function wireMenuHead(l: Layout, storage: Storage, onChange: () => void):
   }
 
   function closeModes(refocus: boolean): void {
-    if (l.modePop.hidden) return;
-    l.modePop.hidden = true;
+    if (l.modePop.hidden || l.modePop.classList.contains("is-closing")) return;
     l.modeButton.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", onOutside, true);
     l.modePop.removeEventListener("keydown", onKey);
     l.modePop.removeEventListener("focusout", onFocusOut);
     if (refocus) l.modeButton.focus();
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      l.modePop.hidden = true;
+      return;
+    }
+    l.modePop.classList.add("is-closing");
+    modeCloseTimer = setTimeout(() => {
+      modeCloseTimer = null;
+      l.modePop.classList.remove("is-closing");
+      l.modePop.hidden = true;
+    }, 150);
   }
 
   l.modeButton.addEventListener("click", () => {
-    if (l.modePop.hidden) openModes();
+    if (l.modePop.hidden || l.modePop.classList.contains("is-closing")) openModes();
     else closeModes(true);
   });
   label();

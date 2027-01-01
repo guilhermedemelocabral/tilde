@@ -60,15 +60,15 @@ function chroma(hex: string): number {
 describe("contrast (WCAG)", () => {
   test("branco sobre preto dá 21 e cor igual dá 1", () => {
     expect(contrast("#ffffff", "#000000")).toBeCloseTo(21, 5);
-    expect(contrast("#16181b", "#16181b")).toBe(1);
+    expect(contrast("#131210", "#131210")).toBe(1);
   });
 });
 
 describe("paleta ANSI do terminal", () => {
   const ansi = Array.from({ length: 16 }, (_, i) => `--ansi-${i}`);
 
-  test("o fundo do terminal é #16181b e as 16 cores estão no :root", () => {
-    expect(hexVar("--term-bg")).toBe("#16181b");
+  test("o fundo do terminal é #131210 e as 16 cores estão no :root", () => {
+    expect(hexVar("--term-bg")).toBe("#131210");
     for (const n of ansi) expect(() => hexVar(n)).not.toThrow();
   });
 
@@ -96,7 +96,7 @@ describe("paleta ANSI do terminal", () => {
 
 describe("tokens de cor", () => {
   test("--dim tem 4,5:1 sobre as superfícies onde é texto", () => {
-    for (const s of ["--frame", "--bar", "--side", "--tab", "--field-bg", "--inset"]) {
+    for (const s of ["--frame", "--bar", "--side", "--surface", "--tab", "--field-bg", "--inset"]) {
       const r = contrast(hexVar("--dim"), hexVar(s));
       expect(r, `--dim sobre ${s} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
     }
@@ -110,8 +110,15 @@ describe("tokens de cor", () => {
     expect(contrast(hexVar("--muted"), hexVar("--tab-on"))).toBeGreaterThanOrEqual(3);
   });
 
+  test("--control-border tem 3:1 sobre as superfícies de controles", () => {
+    for (const s of ["--term-bg", "--inset", "--side", "--bar", "--surface"]) {
+      const r = contrast(hexVar("--control-border"), hexVar(s));
+      expect(r, `--control-border sobre ${s} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   test("--field-border tem 3:1 sobre os fundos em volta dos campos", () => {
-    for (const s of ["--bar", "--side", "--field-bg"]) {
+    for (const s of ["--bar", "--side", "--surface", "--field-bg", "--frame"]) {
       const r = contrast(hexVar("--field-border"), hexVar(s));
       expect(r, `--field-border sobre ${s} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(3);
     }
@@ -120,18 +127,31 @@ describe("tokens de cor", () => {
   // Espera e aviso (esperando você, interrompida, fora do ar) é um papel só, um token só: --warn. É texto
   // no erro da máquina (.msg.warn da linha fora do ar, sobre o menu) e ícone na aba ativa e na linha aberta (--tab-on).
   test("--warn tem 4,5:1 sobre as superfícies do menu e 3:1 sobre --tab-on", () => {
-    for (const s of ["--frame", "--bar", "--side", "--tab"]) {
+    for (const s of ["--frame", "--bar", "--side", "--surface", "--tab"]) {
       const r = contrast(hexVar("--warn"), hexVar(s));
       expect(r, `--warn sobre ${s} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
     }
     expect(contrast(hexVar("--warn"), hexVar("--tab-on"))).toBeGreaterThanOrEqual(3);
+    expect(chroma(hexVar("--warn"))).toBeLessThanOrEqual(0.08);
   });
 
-  test("esperando você, interrompida e o erro da máquina usam --warn", () => {
-    for (const sel of [".state-waiting", ".state-interrupted", ".msg.warn", ".wait-badge"]) {
+  test("--interrupted é distinto de --warn, mantém croma <= 0,08 e passa 4,5:1 nas superfícies", () => {
+    expect(hexVar("--interrupted")).not.toBe(hexVar("--warn"));
+    expect(chroma(hexVar("--interrupted"))).toBeLessThanOrEqual(0.08);
+    for (const s of ["--frame", "--bar", "--side", "--surface", "--tab"]) {
+      const r = contrast(hexVar("--interrupted"), hexVar(s));
+      expect(r, `--interrupted sobre ${s} = ${r.toFixed(2)}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(hexVar("--interrupted"), hexVar("--tab-on"))).toBeGreaterThanOrEqual(3);
+  });
+
+  test("esperando você, erro da máquina e selo usam --warn; interrompida usa --interrupted", () => {
+    for (const sel of [".state-waiting", ".msg.warn", ".wait-badge"]) {
       const rule = new RegExp(String.raw`${sel.replace(".", String.raw`\.`)}\s*\{[^}]*var\(--warn\)`);
       expect(rule.test(noComments), sel).toBe(true);
     }
+    const intr = /\.state-interrupted\s*\{[^}]*var\(--interrupted\)/;
+    expect(intr.test(noComments), ".state-interrupted").toBe(true);
   });
 
   // O número de "esperando você" (menu fechado e ☰) é texto escuro sobre a pílula âmbar.
@@ -149,7 +169,7 @@ describe("tokens de cor", () => {
 
   test("o :root declara color-scheme e os tokens novos", () => {
     expect(VARS.has("--term")).toBe(false);
-    for (const n of ["--term-fg", "--term-cursor", "--term-selection", "--field-bg", "--inset", "--focus", "--scrim", "--on-accent", "--on-term-dim"]) {
+    for (const n of ["--term-fg", "--term-cursor", "--term-selection", "--field-bg", "--inset", "--surface", "--control-border", "--hairline", "--interrupted", "--focus", "--scrim", "--on-accent", "--on-term-dim"]) {
       expect(VARS.has(n), n).toBe(true);
     }
     expect(/:root\s*\{[^}]*color-scheme\s*:\s*dark/.test(noComments)).toBe(true);

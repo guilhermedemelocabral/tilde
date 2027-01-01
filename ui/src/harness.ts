@@ -86,7 +86,7 @@ export function chipDropsFocus(shape: HarnessShape, chipFocused: boolean): boole
 
 export interface HarnessBar {
   el: HTMLElement;
-  render(launchers: Launcher[], session: Session | null): void;
+  render(launchers: Launcher[], session: Session | null, context?: string): void;
   setError(text: string): void;
 }
 
@@ -113,7 +113,10 @@ export function createHarnessBar(onPick: (l: Launcher) => void, onFocusAway: () 
   // Região viva: existe desde o começo e nunca sai do lugar; só o texto muda (e o hidden, que o mostra).
   const errEl = h("span", { cls: "msg danger", attrs: { role: "alert" } });
   errEl.hidden = true;
-  el.append(chip, tools, errEl);
+  // Contexto discreto à direita (máquina · pasta) para preencher a faixa sem ruído quando o chip recolhe.
+  const ctxEl = h("span", { cls: "harness-ctx" });
+  ctxEl.hidden = true;
+  el.append(chip, tools, errEl, ctxEl);
 
   let key: string | null = null;
   let hasSession: boolean | null = null;
@@ -178,10 +181,12 @@ export function createHarnessBar(onPick: (l: Launcher) => void, onFocusAway: () 
 
   return {
     el,
-    render(launchers, session) {
+    render(launchers, session, context = "") {
       last = { launchers, session };
       paintTools(launchers, session);
       paintShape();
+      if (ctxEl.textContent !== context) ctxEl.textContent = context;
+      if (ctxEl.hidden !== (context === "")) ctxEl.hidden = context === "";
     },
     setError(text) {
       errEl.textContent = text;

@@ -68,7 +68,6 @@ export function showToast(text: string, opts: ToastOpts = {}): Toast {
     closed = true;
     if (timer !== null) clearTimeout(timer);
     const hadFocus = el.contains(document.activeElement);
-    el.remove();
     if (plain.get(text) === toast) plain.delete(text);
     opts.onClose?.();
     // O foco estava no botão que acabou de sumir: volta para onde estava (ou para a parada de Tab do menu).
@@ -76,6 +75,25 @@ export function showToast(text: string, opts: ToastOpts = {}): Toast {
       const to = back && back.isConnected ? back : document.querySelector<HTMLElement>('#ws-list [tabindex="0"]');
       to?.focus({ preventScroll: true });
     }
+    const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || !el.isConnected) {
+      el.remove();
+      return;
+    }
+    let removed = false;
+    const finish = (): void => {
+      if (removed) return;
+      removed = true;
+      clearTimeout(leaveTimer);
+      el.removeEventListener("transitionend", onEnd);
+      el.remove();
+    };
+    const onEnd = (e: TransitionEvent): void => {
+      if (e.target === el && e.propertyName === "opacity") finish();
+    };
+    const leaveTimer = setTimeout(finish, 180);
+    el.addEventListener("transitionend", onEnd);
+    el.classList.add("is-leaving");
   };
   const toast: Toast = { close };
   if (!opts.action) plain.set(text, toast);
