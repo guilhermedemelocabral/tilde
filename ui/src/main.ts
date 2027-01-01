@@ -457,6 +457,10 @@ wireDrag({
   },
   canReorderTab: () => ui.tabs.length > 1,
   onReorderTab: (from, to) => actions.moveTab?.(from, to),
+  kanbanBegin: (t, x, y) => wall.kanbanBegin(t, x, y),
+  kanbanMove: (x, y) => wall.kanbanMove(x, y),
+  kanbanCommit: () => wall.kanbanCommit(),
+  kanbanCancel: () => wall.kanbanCancel(),
   label: (t) => tabInfo(views, t, machines).title,
   onDrop: (t, i) => wall.drop(t, i),
 });

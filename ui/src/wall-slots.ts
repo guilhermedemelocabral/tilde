@@ -33,6 +33,63 @@ export function dropOnTile(slots: Slot[], tile: number, t: Tab): Slot[] {
   return out;
 }
 
+// Limita o destino de um arrasto Kanban. No Ajustar (isFit), trava no último índice ocupado para que
+// arrastar sobre vazios no fim já encaixe onde o cartão cairá após compactSlots.
+export function clampKanbanTarget(occupied: readonly boolean[], from: number, target: number, isFit: boolean): number {
+  const n = occupied.length;
+  if (n <= 0) return 0;
+  let last = n - 1;
+  if (isFit) {
+    last = -1;
+    for (let i = 0; i < n; i++) if (occupied[i]) last = i;
+    if (last < 0) return 0;
+  }
+  const t = Number.isInteger(target) ? target : from;
+  return Math.max(0, Math.min(t, last));
+}
+
+// Mapeia cada slot de destino -> índice de origem para o FLIP ao vivo estilo Kanban.
+// Em grade fixa sobre célula vazia, faz troca direta; em Ajustar ou sobre célula ocupada, desloca os vizinhos.
+export function kanbanReorderIndices(occupied: readonly boolean[], from: number, target: number, isFit: boolean): number[] {
+  const n = occupied.length;
+  const identity = Array.from({ length: n }, (_, i) => i);
+  if (!Number.isInteger(from) || !Number.isInteger(target) || from < 0 || from >= n || target < 0 || target >= n || from === target) {
+    return identity;
+  }
+  const clamped = clampKanbanTarget(occupied, from, target, isFit);
+  if (clamped === from) return identity;
+  if (!isFit && !occupied[clamped]) {
+    const out = [...identity];
+    out[from] = clamped;
+    out[clamped] = from;
+    return out;
+  }
+  const out = [...identity];
+  const [moved] = out.splice(from, 1);
+  out.splice(clamped, 0, moved);
+  return out;
+}
+
+// Move uma tarefa já no Mural para tile: em grade fixa sobre vazio, move direto; caso contrário desloca os vizinhos (Kanban).
+// Idempotente: se t já ocupa tile, devolve slots intacto.
+export function moveSlot(slots: Slot[], tile: number, t: Tab, isFit: boolean): Slot[] {
+  if (!validTile(tile)) return slots;
+  const key = slotKey(t);
+  if (tile < slots.length && slots[tile] !== null && slotKey(slots[tile]!) === key) return slots;
+  const from = slots.findIndex((s) => s !== null && slotKey(s) === key);
+  if (from < 0) return dropOnTile(slots, tile, t);
+  const out = [...slots];
+  while (out.length <= tile) out.push(null);
+  if (!isFit && out[tile] === null) {
+    out[from] = null;
+    out[tile] = t;
+    return out;
+  }
+  const [moved] = out.splice(from, 1);
+  out.splice(tile, 0, moved);
+  return out;
+}
+
 // Sessão fora de views[].sessions vira null, menos as de workspace com error.
 // views vazio: devolve slots sem mudar (lista ainda não chegou).
 export function pruneSlots(slots: Slot[], views: ViewLike[]): Slot[] {

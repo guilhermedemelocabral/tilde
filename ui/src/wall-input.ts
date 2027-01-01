@@ -43,6 +43,10 @@ export interface DragOpts {
   onSplit?(t: Tab, side: "left" | "right"): void;
   canReorderTab?(): boolean; // true quando arrastar uma aba sobre outra reordena
   onReorderTab?(from: number, to: number): void;
+  kanbanBegin?(t: Tab, x: number, y: number): boolean; // arrasto FLIP ao vivo de um quadro já no Mural
+  kanbanMove?(x: number, y: number): void;
+  kanbanCommit?(): void;
+  kanbanCancel?(): void;
   label(t: Tab): string; // texto do fantasma
   onDrop(t: Tab, tile: number): void;
 }
@@ -54,6 +58,9 @@ export function wireDrag(opts: DragOpts): void {
   let tabOver: HTMLElement | null = null; // aba alvo de reordenação
   let tabSide: "before" | "after" = "before";
   let splitZone: HTMLDivElement | null = null;
+  let kanbanActive = false;
+  let lastX = 0;
+  let lastY = 0;
 
   function setOver(el: HTMLElement | null): void {
     if (over === el) return;
@@ -133,12 +140,20 @@ export function wireDrag(opts: DragOpts): void {
       const reorderOk = fromTabIndex !== null && Number.isInteger(fromTabIndex) && opts.canReorderTab?.() === true;
       const splitOk = fromSidebar && opts.canSplit?.(tab) === true;
       if (!muralOn && !reorderOk && !splitOk) return null;
+      lastX = e.clientX;
+      lastY = e.clientY;
       return {
         data: { tab, fromTabIndex: Number.isInteger(fromTabIndex) ? fromTabIndex : null, fromSidebar, fromTileHead },
         node: src,
       };
     },
     begin(d) {
+      if (opts.enabled() && d.fromTileHead && opts.kanbanBegin?.(d.tab, lastX, lastY)) {
+        kanbanActive = true;
+        document.body.classList.add("wall-dragging");
+        return;
+      }
+      kanbanActive = false;
       ghost = document.createElement("div");
       ghost.className = "drag-ghost";
       ghost.textContent = opts.label(d.tab);
@@ -156,6 +171,12 @@ export function wireDrag(opts: DragOpts): void {
       origin?.classList.add("is-drag-source");
     },
     track(d, x, y) {
+      lastX = x;
+      lastY = y;
+      if (kanbanActive) {
+        opts.kanbanMove?.(x, y);
+        return;
+      }
       if (ghost) {
         ghost.style.transform = `translate3d(${Math.round(x + 12)}px, ${Math.round(y + 12)}px, 0)`;
       }
@@ -195,6 +216,11 @@ export function wireDrag(opts: DragOpts): void {
       }
     },
     drop(d, x, y) {
+      if (kanbanActive) {
+        kanbanActive = false;
+        opts.kanbanCommit?.();
+        return;
+      }
       if (d.fromTabIndex !== null && opts.canReorderTab?.() && opts.onReorderTab) {
         const hitTab = tabAt(x, y);
         if (hitTab) {
@@ -222,7 +248,11 @@ export function wireDrag(opts: DragOpts): void {
         }
       }
     },
-    end() {
+    end(_d, cancelled) {
+      if (kanbanActive && cancelled) {
+        kanbanActive = false;
+        opts.kanbanCancel?.();
+      }
       ghost?.remove();
       ghost = null;
       origin?.classList.remove("is-drag-source");

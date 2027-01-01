@@ -31,7 +31,7 @@ export interface GestureHooks<P> {
   begin(data: P): void; // arrasto começou (mouse ao mover, toque depois de segurar)
   track(data: P, x: number, y: number): void; // a cada movimento durante o arrasto
   drop(data: P, x: number, y: number): void; // soltou com o arrasto em curso; chamado depois de end
-  end(data: P): void; // arrasto acabou (soltou ou cancelou): limpar o visual
+  end(data: P, cancelled?: boolean): void; // arrasto acabou (soltou ou cancelou): limpar o visual
   settle?(): void; // o gesto acabou, arrastou ou não (pendente desfeito, soltou, cancelou): quem guardou estado pendente solta aqui
   blockTouchScroll?: boolean; // toque: segura a rolagem nativa do elemento enquanto arrasta
 }
@@ -93,7 +93,7 @@ export function wireGesture<P>(sources: HTMLElement[], hooks: GestureHooks<P>): 
   }
 
   // Termina o gesto sem decidir nada: solta captura e toque, chama end se havia arrasto.
-  function stop(): void {
+  function stop(cancelled = true): void {
     const p = pending;
     if (p && dragging) {
       try {
@@ -104,7 +104,7 @@ export function wireGesture<P>(sources: HTMLElement[], hooks: GestureHooks<P>): 
       touchNode?.removeEventListener("touchmove", onTouchMove);
       touchNode = null;
       dragging = false;
-      hooks.end(p.data);
+      hooks.end(p.data, cancelled);
     }
     forget();
   }
@@ -182,7 +182,7 @@ export function wireGesture<P>(sources: HTMLElement[], hooks: GestureHooks<P>): 
     setTimeout(() => {
       swallow = false;
     }, 0);
-    stop();
+    stop(false);
     hooks.drop(p.data, e.clientX, e.clientY);
   }
 
