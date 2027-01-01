@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
 import {
   WALL_LIVE_MAX,
+  clampKanbanTarget,
   compactSlots,
   dropOnTile,
   firstFreeTile,
+  kanbanReorderIndices,
   liveMask,
+  moveSlot,
   nextTile,
   onWallKeys,
   placeNew,
@@ -217,5 +220,36 @@ describe("putChoices", () => {
 
   test("Mural sem quadro nesta tela: lista vazia", () => {
     expect(putChoices({ fit: false, free: -1, tiles: [] })).toEqual([]);
+  });
+});
+
+describe("kanban (clampKanbanTarget, kanbanReorderIndices, moveSlot)", () => {
+  test("clampKanbanTarget limita ao último ocupado em Ajustar e ao fim da grade em fixo", () => {
+    expect(clampKanbanTarget([true, true, true, false], 0, 3, true)).toBe(2);
+    expect(clampKanbanTarget([true, true, true, false], 0, 3, false)).toBe(3);
+    expect(clampKanbanTarget([true, true, false], 0, -5, true)).toBe(0);
+    expect(clampKanbanTarget([], 0, 2, true)).toBe(0);
+  });
+
+  test("kanbanReorderIndices desloca vizinhos ao inserir e troca direto em vazio fixo", () => {
+    expect(kanbanReorderIndices([true, true, true, false], 0, 2, true)).toEqual([1, 2, 0, 3]);
+    expect(kanbanReorderIndices([true, true, true, false], 2, 0, true)).toEqual([2, 0, 1, 3]);
+    expect(kanbanReorderIndices([true, true, true, false], 0, 3, true)).toEqual([1, 2, 0, 3]);
+    expect(kanbanReorderIndices([true, false, true, false], 0, 3, false)).toEqual([3, 1, 2, 0]);
+    expect(kanbanReorderIndices([true, true, true, false], 1, 1, true)).toEqual([0, 1, 2, 3]);
+  });
+
+  test("moveSlot desloca estilo Kanban, é idempotente e não muta entrada", () => {
+    const src = [A, B, C];
+    expect(moveSlot(src, 2, A, true)).toEqual([B, C, A]);
+    expect(moveSlot(src, 0, C, true)).toEqual([C, A, B]);
+    expect(src).toEqual([A, B, C]);
+
+    const after = moveSlot(src, 2, A, true);
+    expect(moveSlot(after, 2, A, true)).toBe(after);
+
+    const fixed = [A, null, B, null];
+    expect(moveSlot(fixed, 3, A, false)).toEqual([null, null, B, A]);
+    expect(moveSlot(fixed, 2, A, false)).toEqual([null, B, A, null]);
   });
 });

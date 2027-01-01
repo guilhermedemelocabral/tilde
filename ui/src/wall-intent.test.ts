@@ -104,6 +104,26 @@ describe("put", () => {
   });
 });
 
+describe("move (Kanban)", () => {
+  test("Ajustar: desloca vizinhos, é idempotente e protege tarefa que saiu do Mural", () => {
+    const af = { layoutId: "af", slots: [A, B, C] };
+    expect(applyIntent(af, { kind: "move", tab: A, tile: 2 }, ctx).slots).toEqual([B, C, A]);
+    const moved = applyIntent(af, { kind: "move", tab: C, tile: 0 }, ctx);
+    expect(moved.slots).toEqual([C, A, B]);
+    expect(applyIntent(moved, { kind: "move", tab: C, tile: 0 }, ctx).slots).toEqual([C, A, B]);
+    // Fora do Mural no motor: entra no fim sem substituir outro cartão.
+    expect(applyIntent(af, { kind: "move", tab: E, tile: 0 }, ctx).slots).toEqual([A, B, C, E]);
+    // Índice acima do último ocupado trava no fim.
+    expect(applyIntent(af, { kind: "move", tab: A, tile: 5 }, ctx).slots).toEqual([B, C, A]);
+  });
+
+  test("grade fixa: move para célula vazia e desloca sobre ocupada", () => {
+    const fixed = { layoutId: "a2", slots: [A, null, B, null] };
+    expect(applyIntent(fixed, { kind: "move", tab: A, tile: 3 }, ctx).slots).toEqual([null, null, B, A]);
+    expect(applyIntent(fixed, { kind: "move", tab: A, tile: 2 }, ctx).slots).toEqual([null, B, A, null]);
+  });
+});
+
 describe("take", () => {
   test("tira a tarefa de onde ela estiver no motor", () => {
     expect(applyIntent({ layoutId: "a2", slots: [C, A, B] }, { kind: "take", tab: A }, ctx).slots).toEqual([C, null, B]);

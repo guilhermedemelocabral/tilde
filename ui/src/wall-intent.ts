@@ -5,7 +5,7 @@
 import type { Wall } from "./api";
 import type { Tab, ViewLike } from "./state";
 import { isFitId } from "./wall-model";
-import { compactSlots, dropOnTile, placeNew, pruneSlots, sameSlots, slotKey, trimSlots, type Slot } from "./wall-slots";
+import { compactSlots, dropOnTile, moveSlot, placeNew, pruneSlots, sameSlots, slotKey, trimSlots, type Slot } from "./wall-slots";
 
 export type WallIntent =
   // Tarefa recém-criada: o próximo quadro livre (wall-slots.placeNew).
@@ -13,6 +13,8 @@ export type WallIntent =
   // Arrastar ou "Pôr no Mural…" no quadro tile. over: quem a pessoa viu nesse quadro (slotKey), ou null se
   // ele estava vazio na tela dela.
   | { kind: "put"; tab: Tab; tile: number; over: string | null }
+  // Arrastar um cartão já no Mural estilo Kanban: desloca os vizinhos (ou ocupa vazio em grade fixa).
+  | { kind: "move"; tab: Tab; tile: number }
   // "Tirar do Mural" ou × do quadro: a tarefa sai de onde estiver.
   | { kind: "take"; tab: Tab }
   // Tarefas que acabaram (slotKey), pela listagem desta tela.
@@ -56,6 +58,19 @@ function putSlots(w: Wall, it: { tab: Tab; tile: number; over: string | null }, 
   return placeNew(w.slots, ctx.tiles(w.layoutId), fit, it.tab) ?? w.slots;
 }
 
+function moveSlots(w: Wall, it: { tab: Tab; tile: number }, ctx: IntentCtx): Slot[] {
+  const fit = isFitId(w.layoutId);
+  const limit = fit ? Math.max(0, compactSlots(w.slots).length - 1) : Math.max(0, ctx.tiles(w.layoutId) - 1);
+  const clamped = Math.max(0, Math.min(it.tile, limit));
+  const at = w.slots[clamped] ?? null;
+  if (at !== null && slotKey(at) === slotKey(it.tab)) return w.slots;
+  const key = slotKey(it.tab);
+  const exists = w.slots.some((s) => s !== null && slotKey(s) === key);
+  if (exists) return moveSlot(w.slots, clamped, it.tab, fit);
+  // Se saiu em outro aparelho, não substitui outro cartão.
+  return placeNew(w.slots, ctx.tiles(w.layoutId), fit, it.tab) ?? w.slots;
+}
+
 function change(w: Wall, it: WallIntent, ctx: IntentCtx): Wall {
   switch (it.kind) {
     case "place": {
@@ -64,6 +79,8 @@ function change(w: Wall, it: WallIntent, ctx: IntentCtx): Wall {
     }
     case "put":
       return { ...w, slots: putSlots(w, it, ctx) };
+    case "move":
+      return { ...w, slots: moveSlots(w, it, ctx) };
     case "take":
       return { ...w, slots: withoutKeys(w.slots, new Set([slotKey(it.tab)])) };
     case "prune":

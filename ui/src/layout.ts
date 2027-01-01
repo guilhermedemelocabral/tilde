@@ -486,6 +486,7 @@ const SHORTCUTS: [string[], string][] = [
   [["Alt+U"], "Próxima tarefa esperando você"],
   [["Alt+/", ], "Buscar no menu lateral"],
   [["Alt+M", "Alt+0"], "Alternar Mural"],
+  [["Ctrl+Shift+Setas"], "Mover quadro no Mural (com foco no quadro)"],
   [["?"], "Folha de atalhos (fora do terminal)"],
   [["Ctrl+Shift+M"], "Sair do terminal para o menu"],
   [["Ctrl+=", "Ctrl+-"], "Aumentar / diminuir letra do terminal"],

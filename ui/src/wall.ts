@@ -3,11 +3,11 @@
 // e a gravação que relê o mural antes do PUT em wall-intent e wall-sync, e o terminal de cada quadro em wall-tile.
 import { ApiError, deleteWallLayout, getWall, putWall, type Session, type WallDoc, type WallLayout, type WallRect, type WorkspaceView } from "./api";
 import { errorText, h, replaceAround } from "./dom";
-import { ICON_CLOSE, ICON_EXPAND, ICON_MORE, ICON_PLUS, glyph, stateIcon, type SessionState } from "./icons";
+import { ICON_CLOSE, ICON_EXPAND, ICON_GRIP, ICON_MORE, ICON_PLUS, glyph, stateIcon, type SessionState } from "./icons";
 import { HIDDEN_CLOSE_MS } from "./reconnect";
 import type { Tab } from "./state";
 import { autoBar, autoLayout, densityText, EMPTY_TILE_MSG, FALLBACK_LAYOUT, featureOffReason, FIT_FEATURE_ID, FIT_ID, fitButtonText, fitByDefault, GONE_TILE_MSG, gridArea, isFitId, resolveLayout, tileCount, tilesOf, type DensityItem } from "./wall-model";
-import { liveMask, nextTile, onWallKeys as keysOnWall, slotKey, WALL_LIVE_MAX, type Slot } from "./wall-slots";
+import { clampKanbanTarget, kanbanReorderIndices, liveMask, nextTile, onWallKeys as keysOnWall, slotKey, WALL_LIVE_MAX, type Slot } from "./wall-slots";
 import { applyIntents, endedKeys, pruneReady, sameWall, type IntentCtx, type WallIntent } from "./wall-intent";
 import { createWallSync } from "./wall-sync";
 import { CELL_RATIO_MIN, ConnectQueue, FIT_MAX_ROWS, FIT_RATIO_MIN, WALL_CONNECT_LIMIT, WALL_GRID_GAP, autoCols, barHeightGuess, fitDims, gridBox, tileMinBox } from "./wall-fit";
@@ -50,6 +50,10 @@ export interface WallCtl {
   sync(views: WorkspaceView[], listedAt: number): void; // a cada pintura; listedAt: quando a listagem foi pedida
   drop(t: Tab, tile: number): void; // arrastar uma sessão para um quadro (wall-input)
   openSplit(left: Tab, right: Tab): void; // abrir duas tarefas lado a lado (2×1) no Mural
+  kanbanBegin(t: Tab, x: number, y: number): boolean; // arrasto fluido estilo Kanban (FLIP ao vivo)
+  kanbanMove(x: number, y: number): void;
+  kanbanCommit(): void;
+  kanbanCancel(): void;
   zoomed(): Tab | null; // a sessão ampliada, ou null
   editing(): boolean; // true com o editor do Personalizado aberto
   onWallKeys(): Set<string>;
@@ -180,6 +184,26 @@ export function createWall(opts: WallOpts): WallCtl {
   let rowWeights: number[] = [1];
   let curRatioKey = "";
   let curTiles: WallRect[] = [];
+
+  interface KanbanSession {
+    tab: Tab;
+    fromIdx: number;
+    curTarget: number;
+    origNodes: HTMLElement[];
+    origRects: DOMRect[];
+    origAreas: string[];
+    occupied: boolean[];
+    fitMode: boolean;
+    card: HTMLDivElement;
+    grabX: number;
+    grabY: number;
+    cardW: number;
+    cardH: number;
+    flipTimers: ReturnType<typeof setTimeout>[];
+  }
+  let kanban: KanbanSession | null = null;
+  let kanbanPendingApply = false;
+  const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let structKey = ""; // estrutura da grade: quando muda, a grade é refeita
   let contentKey = ""; // título, estado e mensagens da última pintura
   let lastDescs: Desc[] = []; // o que cada quadro mostra agora (lido pelos cliques)
@@ -1050,8 +1074,9 @@ export function createWall(opts: WallOpts): WallCtl {
           "div",
           {
             cls: canMove ? "tile-head is-draggable" : "tile-head",
-            ...(canMove && d.tab ? { attrs: { "data-ws": d.tab.wsId, "data-sid": d.tab.sid, title: "Arrastar para trocar de quadro" } } : {}),
+            ...(canMove && d.tab ? { attrs: { "data-ws": d.tab.wsId, "data-sid": d.tab.sid, title: "Arrastar para mover quadro (Kanban)" } } : {}),
           },
+          canMove ? glyph(ICON_GRIP, "tile-grip") : null,
           stateIcon(d.state),
           whereEl("tile-title", d.title, d.machine),
           zoomable(d) ? zoomButton(i) : null,
@@ -1075,7 +1100,30 @@ export function createWall(opts: WallOpts): WallCtl {
       zoomTile(i);
     });
     tile.addEventListener("keydown", (e) => {
-      if (e.target !== tile || (e.key !== "Enter" && e.key !== " ")) return;
+      if (e.target !== tile) return;
+      if (e.ctrlKey && e.shiftKey && !empty && d.tab !== null && !d.tab.wsId.startsWith("ext:")) {
+        const delta =
+          e.key === "ArrowLeft" ? -1
+          : e.key === "ArrowRight" ? 1
+          : e.key === "ArrowUp" ? -gridCols
+          : e.key === "ArrowDown" ? gridCols
+          : 0;
+        if (delta !== 0) {
+          e.preventDefault();
+          const occ = lastDescs.map((x) => x.kind !== "empty");
+          const fitMode = isFitId(layoutId);
+          const nextIdx = clampKanbanTarget(occ, i, i + delta, fitMode);
+          if (nextIdx !== i && change({ kind: "move", tab: d.tab, tile: nextIdx })) {
+            apply(lastViews);
+            opts.onChange();
+            const moved = grid.querySelector<HTMLElement>(`[data-tile="${nextIdx}"]`);
+            moved?.focus();
+            noteEl.textContent = `Quadro movido para posição ${nextIdx + 1}`;
+          }
+          return;
+        }
+      }
+      if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
       if (pickable) opts.onPickEmpty?.(i);
       else if (term) term.focus();
@@ -1147,7 +1195,7 @@ export function createWall(opts: WallOpts): WallCtl {
       if (el.dataset.state !== d.state) {
         el.dataset.state = d.state;
         const head = el.querySelector(".tile-head");
-        if (head?.firstElementChild) head.firstElementChild.replaceWith(stateIcon(d.state));
+        head?.querySelector(".state-icon")?.replaceWith(stateIcon(d.state));
       }
       const msg = el.querySelector<HTMLElement>(".tile-msg");
       if (msg) msg.textContent = d.msg;
@@ -1179,10 +1227,224 @@ export function createWall(opts: WallOpts): WallCtl {
     renderZoom();
   }
 
+  // Snapshot textual das últimas 4 linhas visíveis não-vazias do xterm (ou mensagem do quadro).
+  function cardSnippet(tileEl: HTMLElement, d: Desc): string {
+    if (d.kind === "live") {
+      const rowEls = Array.from(tileEl.querySelectorAll<HTMLElement>(".xterm-rows > div"));
+      const lines = rowEls.map((r) => (r.textContent ?? "").replace(/\s+$/, "")).filter((l) => l.trim() !== "");
+      if (lines.length > 0) return lines.slice(-4).join("\n");
+    }
+    return d.msg !== "" ? d.msg : "Terminal ao vivo";
+  }
+
+  function clearFlipStyles(ks: KanbanSession): void {
+    for (const t of ks.flipTimers) clearTimeout(t);
+    ks.flipTimers = [];
+    for (const n of ks.origNodes) {
+      n.style.transition = "";
+      n.style.transform = "";
+      n.style.transformOrigin = "";
+    }
+  }
+
+  function hitKanbanTarget(ks: KanbanSession, x: number, y: number): number {
+    for (let i = 0; i < ks.origRects.length; i++) {
+      const r = ks.origRects[i];
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i;
+    }
+    const gr = grid.getBoundingClientRect();
+    if (x < gr.left || x > gr.right || y < gr.top || y > gr.bottom) return ks.curTarget;
+    let best = ks.curTarget;
+    let bestDist = Infinity;
+    for (let i = 0; i < ks.origRects.length; i++) {
+      const r = ks.origRects[i];
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const dist = Math.hypot(x - cx, y - cy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  function applyKanbanFlip(ks: KanbanSession, nextTarget: number): void {
+    clearFlipStyles(ks);
+    const before = ks.origNodes.map((n) => n.getBoundingClientRect());
+    const order = kanbanReorderIndices(ks.occupied, ks.fromIdx, nextTarget, ks.fitMode);
+    for (let slotIdx = 0; slotIdx < order.length; slotIdx++) {
+      ks.origNodes[order[slotIdx]].style.gridArea = ks.origAreas[slotIdx];
+    }
+    ks.curTarget = nextTarget;
+    if (reducedMotion()) return;
+    const moved: HTMLElement[] = [];
+    for (let i = 0; i < ks.origNodes.length; i++) {
+      if (i === ks.fromIdx) continue;
+      const n = ks.origNodes[i];
+      const after = n.getBoundingClientRect();
+      const dx = before[i].left - after.left;
+      const dy = before[i].top - after.top;
+      const sx = after.width > 0 ? before[i].width / after.width : 1;
+      const sy = after.height > 0 ? before[i].height / after.height : 1;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) continue;
+      n.style.transition = "none";
+      n.style.transformOrigin = "0 0";
+      n.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
+      moved.push(n);
+    }
+    if (moved.length === 0) return;
+    // Reflow único antes de ligar as transições GPU (técnica FLIP).
+    void grid.offsetHeight;
+    for (const n of moved) {
+      n.style.transition = "transform 220ms var(--ease-out)";
+      n.style.transform = "";
+      const timer = setTimeout(() => {
+        n.style.transition = "";
+        n.style.transformOrigin = "";
+      }, 260);
+      ks.flipTimers.push(timer);
+    }
+  }
+
+  function kanbanBegin(t: Tab, x: number, y: number): boolean {
+    if (!active || zoom !== null || editor !== null || kanban !== null) return false;
+    const key = slotKey(t);
+    const fromIdx = lastDescs.findIndex((d) => d.tab !== null && slotKey(d.tab) === key);
+    if (fromIdx < 0) return false;
+    const origNodes: HTMLElement[] = [];
+    for (let i = 0; i < lastDescs.length; i++) {
+      const n = grid.querySelector<HTMLElement>(`[data-tile="${i}"]`);
+      if (!n) return false;
+      origNodes.push(n);
+    }
+    const origRects = origNodes.map((n) => n.getBoundingClientRect());
+    const origAreas = origNodes.map((n) => n.style.gridArea);
+    const occupied = lastDescs.map((d) => d.kind !== "empty");
+    const srcRect = origRects[fromIdx];
+    const desc = lastDescs[fromIdx];
+    const cardW = Math.round(Math.max(240, Math.min(srcRect.width * 0.62, 360)));
+    const cardH = Math.round(Math.max(112, Math.min(srcRect.height * 0.42, 176)));
+    const grabX = Math.max(24, Math.min(cardW - 24, x - srcRect.left));
+    const grabY = Math.min(28, Math.max(12, y - srcRect.top));
+
+    const head = h(
+      "div",
+      { cls: desc.state === "waiting" ? "kanban-card-head is-waiting" : "kanban-card-head" },
+      stateIcon(desc.state),
+      whereEl("tile-title", desc.title, desc.machine),
+    );
+    const body = h("pre", { cls: "kanban-card-body", text: cardSnippet(origNodes[fromIdx], desc) });
+    const card = h("div", { cls: "kanban-card", attrs: { "aria-hidden": "true" } }, head, body);
+    card.style.width = `${cardW}px`;
+    card.style.height = `${cardH}px`;
+    const rot = reducedMotion() ? "" : " rotate(1.2deg)";
+    card.style.transform = `translate3d(${Math.round(x - grabX)}px, ${Math.round(y - grabY)}px, 0)${rot}`;
+    document.body.append(card);
+
+    origNodes[fromIdx].classList.add("kanban-placeholder");
+    document.body.classList.add("kanban-dragging");
+    kanbanPendingApply = false;
+    kanban = {
+      tab: t,
+      fromIdx,
+      curTarget: fromIdx,
+      origNodes,
+      origRects,
+      origAreas,
+      occupied,
+      fitMode: isFitId(layoutId),
+      card,
+      grabX,
+      grabY,
+      cardW,
+      cardH,
+      flipTimers: [],
+    };
+    return true;
+  }
+
+  function kanbanMove(x: number, y: number): void {
+    const ks = kanban;
+    if (!ks) return;
+    const rot = reducedMotion() ? "" : " rotate(1.2deg)";
+    ks.card.style.transform = `translate3d(${Math.round(x - ks.grabX)}px, ${Math.round(y - ks.grabY)}px, 0)${rot}`;
+    const hit = hitKanbanTarget(ks, x, y);
+    const nextTarget = clampKanbanTarget(ks.occupied, ks.fromIdx, hit, ks.fitMode);
+    if (nextTarget !== ks.curTarget) applyKanbanFlip(ks, nextTarget);
+  }
+
+  function settleCardAndRemove(ks: KanbanSession, destIdx: number): void {
+    const card = ks.card;
+    if (reducedMotion()) {
+      card.remove();
+      return;
+    }
+    const r = ks.origRects[destIdx] ?? ks.origRects[ks.fromIdx];
+    const tx = Math.round(r.left + (r.width - ks.cardW) / 2);
+    const ty = Math.round(r.top + Math.min(24, (r.height - ks.cardH) / 2));
+    card.classList.add("is-settling");
+    void card.offsetHeight;
+    card.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(0.96)`;
+    card.style.opacity = "0";
+    setTimeout(() => card.remove(), 180);
+  }
+
+  function kanbanCommit(): void {
+    const ks = kanban;
+    if (!ks) return;
+    kanban = null;
+    clearFlipStyles(ks);
+    ks.origNodes[ks.fromIdx]?.classList.remove("kanban-placeholder");
+    document.body.classList.remove("kanban-dragging");
+    settleCardAndRemove(ks, ks.curTarget);
+    const changed = ks.curTarget !== ks.fromIdx && change({ kind: "move", tab: ks.tab, tile: ks.curTarget });
+    if (changed || kanbanPendingApply) {
+      kanbanPendingApply = false;
+      apply(lastViews);
+      if (changed) opts.onChange();
+    }
+  }
+
+  function kanbanCancel(): void {
+    const ks = kanban;
+    if (!ks) return;
+    if (ks.curTarget !== ks.fromIdx) {
+      applyKanbanFlip(ks, ks.fromIdx);
+    }
+    const restoreTimers = ks.flipTimers;
+    ks.flipTimers = [];
+    kanban = null;
+    ks.origNodes[ks.fromIdx]?.classList.remove("kanban-placeholder");
+    document.body.classList.remove("kanban-dragging");
+    ks.card.remove();
+    const finish = (): void => {
+      for (const n of ks.origNodes) {
+        n.style.transition = "";
+        n.style.transform = "";
+        n.style.transformOrigin = "";
+      }
+      if (kanbanPendingApply) {
+        kanbanPendingApply = false;
+        apply(lastViews);
+      }
+    };
+    if (restoreTimers.length === 0 || reducedMotion()) {
+      clearFlipStyles(ks);
+      finish();
+    } else {
+      setTimeout(finish, 240);
+    }
+  }
+
   // Pinta o mural com o estado atual: quadros ao vivo (TileTerm), grade e barra.
   function apply(vs: WorkspaceView[]): void {
     if (!active) {
       // A liberação de sockets/xterms ocorre após o grace period agendado em setActive(false).
+      return;
+    }
+    if (kanban !== null) {
+      kanbanPendingApply = true;
       return;
     }
     // Tamanho da grade antes de qualquer quadro medir: sem isso o quadro pode ler uma área antiga.
@@ -1412,6 +1674,10 @@ export function createWall(opts: WallOpts): WallCtl {
       apply(views);
     },
     drop: putTab,
+    kanbanBegin,
+    kanbanMove,
+    kanbanCommit,
+    kanbanCancel,
     put: putTab,
     take(t) {
       if (change({ kind: "take", tab: t })) opts.onChange();
