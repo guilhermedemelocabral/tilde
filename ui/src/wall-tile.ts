@@ -74,8 +74,8 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
 
   const xtermBox = h("div", { cls: "tile-xterm" });
   xtermBox.style.transformOrigin = "0 0";
-  // Estado discreto enquanto o primeiro byte do PTY não chega (evita quadro preto sem feedback).
-  const loadingEl = h("div", { cls: "tile-loading", text: "Conectando…", attrs: { "aria-live": "polite" } });
+  // Estado discreto enquanto o primeiro byte do PTY não chega (sem aria-live por quadro para não inundar leitores).
+  const loadingEl = h("div", { cls: "tile-loading", text: "Conectando…" });
   // Faixa "Reconectando…": fora da caixa escalada do xterm, cobre o topo do quadro.
   const banner = createLinkBanner("tile");
   const el = h("div", { cls: "tile-term" }, xtermBox, loadingEl, banner.el);

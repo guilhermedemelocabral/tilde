@@ -325,9 +325,10 @@ describe("fitDims (Ajustar às tarefas)", () => {
     expect(d.rows).toBeLessThanOrEqual(FIT_MAX_ROWS);
   });
 
-  test("célula quadrada vale no Ajustar e não vale na grade de linhas", () => {
-    expect(FIT_RATIO_MIN).toBe(1);
+  test("célula mais alta que larga (0,6) vale no Ajustar e não vale na grade de linhas", () => {
+    expect(FIT_RATIO_MIN).toBe(0.6);
     expect(gridBox(1000, 1000, 2, 2, 0, FIT_RATIO_MIN)).toEqual({ w: 1000, h: 1000 });
+    expect(gridBox(1200, 750, 2, 1, 0, FIT_RATIO_MIN)).toEqual({ w: 1200, h: 750 });
     expect(gridBox(1000, 1000, 2, 2, 0)).toEqual({ w: 1000, h: 750 });
   });
 });

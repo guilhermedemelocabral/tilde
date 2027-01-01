@@ -29,7 +29,7 @@ const SPECS: Record<SessionState, IconSpec> = {
   interrupted: {
     label: "Interrompida",
     className: "state-icon state-interrupted",
-    svg: `${OPEN}<text x="6" y="9.5" text-anchor="middle" font-size="11" fill="currentColor">↻</text></svg>`,
+    svg: `${OPEN}<path d="M9.7 6A3.7 3.7 0 1 1 8.6 3.4L9.7 4.5" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><path d="M9.7 2.2v2.3H7.4" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   },
   offline: {
     label: "Sem conexão",

@@ -147,8 +147,8 @@ export function autoCols(
 
 // --- grade "Ajustar às tarefas" (preset af): linhas E colunas saem de quantas sessões há ---
 
-// No Ajustar a célula pode ficar quadrada (1:1); mais alta que larga, nunca. O teto segue 16:10.
-export const FIT_RATIO_MIN = 1;
+// No Ajustar a célula pode ficar mais alta que larga (até 0,6) para aproveitar altura em split 2×1.
+export const FIT_RATIO_MIN = 0.6;
 // Mais de quatro linhas de quadro ninguém escolhe de propósito; o Ajustar também não passa.
 export const FIT_MAX_ROWS = 4;
 

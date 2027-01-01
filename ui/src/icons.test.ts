@@ -54,7 +54,8 @@ describe("iconFor", () => {
   });
 
   test("interrupted uses the reload glyph and offline is dashed with a slash", () => {
-    expect(iconFor("interrupted").svg).toContain("↻");
+    expect(iconFor("interrupted").svg).toContain("<path");
+    expect(iconFor("interrupted").svg).not.toContain("<text");
     expect(iconFor("offline").svg).toContain("stroke-dasharray");
     expect(iconFor("offline").svg).toContain("<line");
   });

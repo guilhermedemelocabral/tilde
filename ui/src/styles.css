@@ -356,10 +356,7 @@ textarea:focus-visible {
   color: var(--accent);
 }
 
-/* No PC a topbar já traz o + de Nova tarefa; o + do cabeçalho do menu só aparece na gaveta do celular. */
-#ws-add-btn {
-  display: none;
-}
+/* No PC a topbar já traz o + de Nova tarefa. */
 
 .mode-pop {
   position: absolute;
@@ -1047,13 +1044,13 @@ textarea:focus-visible {
     display: none;
   }
 
-  #ws-add-btn {
-    display: none;
-  }
-
   .side-head .head-btn {
     width: 44px;
     height: 44px;
+  }
+
+  .side-base {
+    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
   }
 
   .menu-close-btn {
@@ -1327,6 +1324,7 @@ textarea:focus-visible {
   justify-content: center;
   width: 16px;
   color: var(--dim);
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 
 .cfg-sec:not([open]) > .cfg-sum .cfg-caret {
@@ -2415,40 +2413,7 @@ kbd {
   }
 }
 
-/* Movimento reduzido: nada se mexe. Cada estado já tem forma própria (ponto cheio, disco com "!",
-   anel, seta de recarregar, anel tracejado com risco), então o pulso não faz falta. */
-@media (prefers-reduced-motion: reduce) {
-  .state-working.pulse,
-  .toast,
-  .app-dialog.sheet,
-  .wall {
-    animation: none;
-  }
-  .sidebar,
-  .backdrop,
-  .app-dialog,
-  .app-dialog::backdrop,
-  .mode-pop,
-  .tree-caret,
-  .icon-btn,
-  .head-btn,
-  .base-link,
-  .tab,
-  .tab-menu,
-  .tab-close,
-  .btn,
-  .banner-retry,
-  .nt-opt,
-  .wall-preset,
-  .wall-del,
-  .tile,
-  .tile-x,
-  .tile-zoom,
-  .tile-more,
-  .tile-loading {
-    transition: none;
-  }
-}
+/* Bloco único de movimento reduzido fica no final do arquivo para vencer cascata e especificidade. */
 
 /* Ícone cinza (no shell, sem conexão) sobre --tab-on, na aba ativa e na linha da tarefa aberta:
    --dim fica em 3,6:1 ali; --muted passa dos 3:1 de ícone. */
@@ -2972,7 +2937,10 @@ kbd {
 
 .wall-preset:disabled,
 .wall-preset[aria-disabled="true"] {
-  opacity: 0.45;
+  background: var(--frame);
+  border-color: var(--border);
+  border-style: dashed;
+  color: var(--muted);
   cursor: default;
 }
 
@@ -3505,8 +3473,49 @@ kbd {
   font-size: var(--text-xs);
 }
 
+.qs input:focus-visible {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.qs-group + .qs-group {
+  margin-top: var(--space-2);
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+.qs-ic-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.qs-right {
+  margin-left: auto;
+}
+
+.qs-kbd {
+  flex: none;
+  margin-left: auto;
+  padding: 1px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-1);
+  background: var(--inset);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
 .qs-open {
   flex: none;
+  padding: 1px var(--space-3);
+  border-radius: var(--radius-1);
+  background: var(--tab);
   color: var(--accent);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -3602,12 +3611,12 @@ kbd {
   white-space: nowrap;
 }
 
-/* Grupo discreto de sessões tmux externas sob a máquina. */
+/* Grupo discreto de sessões tmux externas sob a máquina (alinha após o fio vertical left: 14px). */
 .tree-ext {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  margin: var(--space-2) var(--space-2) 0 var(--space-4);
+  margin: var(--space-2) var(--space-2) 0 20px;
   padding-top: var(--space-2);
   border-top: 1px solid var(--border);
 }
@@ -3619,4 +3628,42 @@ kbd {
 
 .ext-row {
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* Movimento reduzido: bloco único no fim da folha para vencer ordem de cascata e especificidade. */
+@media (prefers-reduced-motion: reduce) {
+  .state-working.pulse,
+  .toast,
+  .app-dialog.sheet,
+  .wall {
+    animation: none;
+  }
+  .sidebar,
+  .sidebar.closed,
+  .backdrop,
+  .sidebar + .backdrop,
+  .sidebar:not(.closed) + .backdrop,
+  .app-dialog,
+  .app-dialog::backdrop,
+  .mode-pop,
+  .tree-caret,
+  .cfg-caret,
+  .icon-btn,
+  .head-btn,
+  .base-link,
+  .tab,
+  .tab-menu,
+  .tab-close,
+  .btn,
+  .banner-retry,
+  .nt-opt,
+  .wall-preset,
+  .wall-del,
+  .tile,
+  .tile-x,
+  .tile-zoom,
+  .tile-more,
+  .tile-loading {
+    transition: none;
+  }
 }

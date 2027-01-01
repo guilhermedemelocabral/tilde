@@ -454,8 +454,18 @@ wireMenuKeys(layout.wsList);
 // Vem depois de pane: followVisualViewport chama onChange logo na primeira vez.
 followVisualViewport(() => pane.refit());
 
-layout.menuButton.addEventListener("click", () => update({ ...ui, sidebarOpen: !ui.sidebarOpen }));
-layout.backdrop.addEventListener("click", () => update({ ...ui, sidebarOpen: false }));
+const isNarrow = (): boolean => globalThis.matchMedia(`(width < ${NARROW_PX}px)`).matches;
+
+function setSidebarOpen(open: boolean): void {
+  const narrow = isNarrow();
+  update({ ...ui, sidebarOpen: open });
+  if (!narrow) return;
+  if (open) layout.menuCloseButton.focus();
+  else layout.menuButton.focus();
+}
+
+layout.menuButton.addEventListener("click", () => setSidebarOpen(!ui.sidebarOpen));
+layout.backdrop.addEventListener("click", () => setSidebarOpen(false));
 
 // Ao cruzar para telas estreitas (dobrar o aparelho), o menu aberto se fecha; a aba Mural some ou volta.
 globalThis.matchMedia(`(width < ${NARROW_PX}px)`).addEventListener("change", (e) => {
@@ -680,8 +690,7 @@ document.addEventListener("visibilitychange", () => {
 
 // Os dois + (cabeçalho do menu e barra do topo) abrem "Nova tarefa": a lista de projetos com filtro e,
 // no fim, "Outra pasta…" (navegador de pastas). O do menu fecha o menu no celular depois de criar.
-layout.sidebarAddButton.addEventListener("click", () => openTaskPicker(true));
-layout.menuCloseButton.addEventListener("click", () => update({ ...ui, sidebarOpen: false }));
+layout.menuCloseButton.addEventListener("click", () => setSidebarOpen(false));
 layout.newSessionButton.addEventListener("click", () => openTaskPicker(false));
 
 function openSwitcher(): void {
@@ -783,6 +792,11 @@ document.addEventListener("keydown", (e) => {
     if (inField && sc.kind !== "quick-switch") return;
     e.preventDefault();
     handleShortcut(sc);
+    return;
+  }
+  if (e.key === "Escape" && isNarrow() && ui.sidebarOpen) {
+    e.preventDefault();
+    setSidebarOpen(false);
     return;
   }
   if (!inField && !e.ctrlKey && !e.altKey && !e.metaKey && e.key === "?") {
