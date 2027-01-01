@@ -2,7 +2,7 @@
 // A primeira aba é a Mural (só na web larga): ícone 2×2, sem ×.
 import type { Machine, WorkspaceView } from "./api";
 import { h } from "./dom";
-import { stateIcon } from "./icons";
+import { glyph, ICON_CLOSE, ICON_MORE, stateIcon } from "./icons";
 import type { Layout } from "./layout";
 import { openSessionMenu, type Actions } from "./session-dialogs";
 import { isExternalTab, type UIState } from "./state";
@@ -73,7 +73,6 @@ export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Act
         found
           ? h("button", {
               cls: "tab-menu",
-              text: "⋯",
               attrs: { type: "button", "aria-label": `Ações da tarefa ${info.title}`, title: `Ações da tarefa ${info.title}` },
               on: {
                 click: () => {
@@ -81,14 +80,13 @@ export function renderTabs(l: Layout, s: UIState, views: WorkspaceView[], a: Act
                   if (cur) openSessionMenu(cur.view, cur.index, cur.view.sessions[cur.index], a);
                 },
               },
-            })
+            }, glyph(ICON_MORE, "tab-ic"))
           : null,
         h("button", {
           cls: "tab-close",
-          text: "×",
           attrs: { type: "button", "aria-label": `Fechar aba ${info.title}`, title: `Fechar aba ${info.title}` },
           on: { click: () => a.closeTab(i) },
-        }),
+        }, glyph(ICON_CLOSE, "tab-ic")),
       ),
     );
   });

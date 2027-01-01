@@ -253,7 +253,8 @@ export function createTileTerm(opts: TileTermOpts): TileTerm {
 
   let gotBytes = false;
   const setLoading = (on: boolean): void => {
-    loadingEl.hidden = !on;
+    loadingEl.classList.toggle("is-ready", !on);
+    loadingEl.setAttribute("aria-hidden", String(!on));
   };
 
   // Escreve no xterm, ou guarda até ele abrir.
