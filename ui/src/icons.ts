@@ -59,6 +59,9 @@ const STROKE = (body: string, size = 16): string =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
 export const ICON_SEARCH = STROKE('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>');
+export const ICON_MENU = STROKE('<path d="M4 7h16M4 12h16M4 17h16"/>');
+export const ICON_CLOSE = STROKE('<path d="M6 6l12 12M18 6 6 18"/>');
+export const ICON_EXPAND = STROKE('<path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/>', 14);
 export const ICON_FILTER = STROKE('<path d="M4 6.5h16M7 12h10M10 17.5h4"/>');
 export const ICON_GROUP = STROKE('<rect x="3.5" y="4.5" width="17" height="6" rx="1.5"/><rect x="3.5" y="13.5" width="17" height="6" rx="1.5"/>');
 export const ICON_PLUS = STROKE('<path d="M12 5v14M5 12h14"/>');

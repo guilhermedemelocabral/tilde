@@ -3,7 +3,7 @@
 // e a gravação que relê o mural antes do PUT em wall-intent e wall-sync, e o terminal de cada quadro em wall-tile.
 import { ApiError, deleteWallLayout, getWall, putWall, type Session, type WallDoc, type WallLayout, type WallRect, type WorkspaceView } from "./api";
 import { errorText, h, replaceAround } from "./dom";
-import { ICON_MORE, glyph, stateIcon, type SessionState } from "./icons";
+import { ICON_CLOSE, ICON_EXPAND, ICON_MORE, ICON_PLUS, glyph, stateIcon, type SessionState } from "./icons";
 import { HIDDEN_CLOSE_MS } from "./reconnect";
 import type { Tab } from "./state";
 import { autoBar, autoLayout, densityText, EMPTY_TILE_MSG, FALLBACK_LAYOUT, featureOffReason, FIT_FEATURE_ID, FIT_ID, fitButtonText, fitByDefault, GONE_TILE_MSG, gridArea, isFitId, resolveLayout, tileCount, tilesOf, type DensityItem } from "./wall-model";
@@ -628,12 +628,15 @@ export function createWall(opts: WallOpts): WallCtl {
   }
 
   function deleteButton(m: WallLayout): HTMLElement {
-    return h("button", {
-      cls: "wall-del",
-      text: "×",
-      attrs: { type: "button", "aria-label": `Apagar layout ${m.name}`, title: `Apagar layout ${m.name}` },
-      on: { click: () => void removeLayout(m) },
-    });
+    return h(
+      "button",
+      {
+        cls: "wall-del",
+        attrs: { type: "button", "aria-label": `Apagar layout ${m.name}`, title: `Apagar layout ${m.name}` },
+        on: { click: () => void removeLayout(m) },
+      },
+      glyph(ICON_CLOSE, "tile-ic"),
+    );
   }
 
   // Repinta a barra só quando algo visível mudou: repintar a cada poll desfaria um toque.
@@ -662,8 +665,14 @@ export function createWall(opts: WallOpts): WallCtl {
       const fit = fitButton(lay);
       if (fit) items.push(fit);
       const dens = densityGroup(ab.densities);
-      if (dens) items.push(dens);
-      if (ab.feature) items.push(featureButton(ab.feature, stored ? featureOffReason(doc.presets, stored, concrete) : ""));
+      if (dens) {
+        if (items.length > 0) items.push(h("span", { cls: "wall-sep", attrs: { "aria-hidden": "true" } }));
+        items.push(dens);
+      }
+      if (ab.feature) {
+        if (items.length > 0) items.push(h("span", { cls: "wall-sep", attrs: { "aria-hidden": "true" } }));
+        items.push(featureButton(ab.feature, stored ? featureOffReason(doc.presets, stored, concrete) : ""));
+      }
       for (const p of doc.presets) if (p.auto !== true) items.push(presetButton(p, false, lay));
       for (const m of doc.layouts) items.push(presetButton(m, true, lay), deleteButton(m));
     }
@@ -682,7 +691,14 @@ export function createWall(opts: WallOpts): WallCtl {
       after.push(h("button", { cls: "btn", text: "Tentar de novo", attrs: { type: "button" }, on: { click: () => void load() } }));
     }
     if (doc) {
-      after.push(h("button", { cls: "btn", text: "＋ Personalizado", attrs: { type: "button" }, on: { click: () => void startEdit() } }));
+      after.push(
+        h(
+          "button",
+          { cls: "btn wall-new-btn", attrs: { type: "button" }, on: { click: () => void startEdit() } },
+          glyph(ICON_PLUS, "btn-ic"),
+          "Personalizado",
+        ),
+      );
     }
     // A nota fica no lugar dela (região viva); o que vem antes e depois é refeito.
     replaceAround(bar, noteEl, items, after);
@@ -690,32 +706,38 @@ export function createWall(opts: WallOpts): WallCtl {
   }
 
   function clearButton(i: number): HTMLElement {
-    return h("button", {
-      cls: "tile-x",
-      text: "×",
-      attrs: { type: "button", "aria-label": "Tirar do mural", title: "Tirar do mural" },
-      on: {
-        click: (e) => {
-          e.stopPropagation();
-          clearAt(i);
+    return h(
+      "button",
+      {
+        cls: "tile-x",
+        attrs: { type: "button", "aria-label": "Tirar do mural", title: "Tirar do mural" },
+        on: {
+          click: (e) => {
+            e.stopPropagation();
+            clearAt(i);
+          },
         },
       },
-    });
+      glyph(ICON_CLOSE, "tile-ic"),
+    );
   }
 
   function zoomButton(i: number): HTMLElement {
-    return h("button", {
-      cls: "tile-zoom",
-      text: "⤢",
-      attrs: { type: "button", "aria-label": "Ampliar", title: "Ampliar" },
-      on: {
-        click: (e) => {
-          // Sem propagar: o clique do quadro focaria um terminal que já está escondido.
-          e.stopPropagation();
-          zoomTile(i);
+    return h(
+      "button",
+      {
+        cls: "tile-zoom",
+        attrs: { type: "button", "aria-label": "Ampliar", title: "Ampliar" },
+        on: {
+          click: (e) => {
+            // Sem propagar: o clique do quadro focaria um terminal que já está escondido.
+            e.stopPropagation();
+            zoomTile(i);
+          },
         },
       },
-    });
+      glyph(ICON_EXPAND, "tile-ic"),
+    );
   }
 
   // ⋯ do quadro: o mesmo menu da tarefa (Pôr/Tirar do Mural, Arquivar, Encerrar…). Lê o estado mais novo.

@@ -1,6 +1,6 @@
 // Monta a estrutura da tela: barra superior, menu lateral, área principal e barra de teclas.
 import { bindError } from "./dom";
-import { ICON_GEAR, ICON_GROUP, ICON_PLUS, ICON_SEARCH } from "./icons";
+import { ICON_CLOSE, ICON_GEAR, ICON_GROUP, ICON_MENU, ICON_PLUS, ICON_SEARCH } from "./icons";
 import { waitBadge, waitText } from "./menu-model";
 import { findByFk, focusKeysOf, LIST_ID, menuStop, returnTarget } from "./menu-nav";
 import { EMPTY_HINT } from "./term-keys";
@@ -47,9 +47,9 @@ export function mountLayout(root: HTMLElement): Layout {
       <div class="sr-only" id="menu-alert" role="alert"></div>
       <header class="topbar">
         <h1 class="sr-only">Tilde</h1>
-        <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu" title="Menu" aria-expanded="true" aria-controls="sidebar">☰<span class="wait-badge menu-badge" id="menu-badge" aria-hidden="true" hidden></span></button>
+        <button type="button" class="icon-btn" id="menu-btn" aria-label="Menu" title="Menu" aria-expanded="true" aria-controls="sidebar">${ICON_MENU}<span class="wait-badge menu-badge" id="menu-badge" aria-hidden="true" hidden></span></button>
         <div class="tabs" id="tab-strip"></div>
-        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N / Ctrl+Shift+K)">+</button>
+        <button type="button" class="icon-btn" id="new-session-btn" aria-label="Nova tarefa" title="Nova tarefa (Alt+N / Ctrl+Shift+K)">${ICON_PLUS}</button>
       </header>
       <div class="body">
         <aside class="sidebar" id="sidebar" aria-label="Tarefas">
@@ -59,7 +59,7 @@ export function mountLayout(root: HTMLElement): Layout {
               <button type="button" class="head-btn" id="menu-search-btn" aria-label="Buscar" title="Buscar (Alt+/)" aria-expanded="false" aria-controls="menu-search-row">${ICON_SEARCH}</button>
               <button type="button" class="head-btn" id="menu-mode-btn" aria-label="Modo do menu" title="Modo do menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-modes">${ICON_GROUP}</button>
               <button type="button" class="head-btn" id="ws-add-btn" aria-label="Nova tarefa" title="Nova tarefa">${ICON_PLUS}</button>
-              <button type="button" class="head-btn menu-close-btn" id="menu-close-btn" aria-label="Fechar menu" title="Fechar menu">×</button>
+              <button type="button" class="head-btn menu-close-btn" id="menu-close-btn" aria-label="Fechar menu" title="Fechar menu">${ICON_CLOSE}</button>
             </span>
             <div class="mode-pop" id="menu-modes" role="menu" aria-label="Modo do menu" hidden></div>
           </div>

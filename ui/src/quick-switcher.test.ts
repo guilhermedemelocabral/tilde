@@ -54,6 +54,7 @@ describe("switcherItems", () => {
       "action:Mural",
       "action:Nova tarefa",
       "action:Configurações",
+      "action:Atalhos de teclado",
     ]);
   });
 

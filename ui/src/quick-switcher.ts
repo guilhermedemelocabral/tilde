@@ -14,7 +14,8 @@ export type SwitcherAction =
   | { kind: "project"; wsId: string }
   | { kind: "wall" }
   | { kind: "new-task" }
-  | { kind: "settings" };
+  | { kind: "settings" }
+  | { kind: "shortcuts" };
 
 export type SwitcherGroup = "waiting" | "task" | "external" | "project" | "action";
 
@@ -115,6 +116,14 @@ export function switcherItems(machines: Machine[], views: WorkspaceView[], wallO
       sub: "Máquinas, lançadores e tela",
       machine: "",
       action: { kind: "settings" },
+    },
+    {
+      id: "act:shortcuts",
+      group: "action",
+      label: "Atalhos de teclado",
+      sub: "Lista completa (?)",
+      machine: "",
+      action: { kind: "shortcuts" },
     },
   );
 

@@ -703,6 +703,8 @@ function openSwitcher(): void {
         openTaskPicker(false);
       } else if (action.kind === "settings") {
         void openSettingsPanel();
+      } else if (action.kind === "shortcuts") {
+        openShortcutsDialog();
       }
     },
   });
