@@ -713,7 +713,7 @@ describe("separação semântica e correções da crítica de design", () => {
   test(".btn.small no toque respeita largura mínima de 44 px e #ws-add-btn não duplica no desktop", () => {
     const coarse = mediaBodies("(pointer: coarse)").join("\n");
     expect(coarse).toMatch(/\.btn\.small\s*\{[^}]*min-width\s*:\s*44px/);
-    expect(prop(ruleBody("#ws-add-btn"), "display")).toBe("none");
+    expect(noComments).not.toMatch(/#ws-add-btn/);
   });
 
   test(".tree-machine-head reserva coluna própria ao botão de reconectar e o mantém visível quando há falha", () => {

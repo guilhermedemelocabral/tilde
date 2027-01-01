@@ -24,7 +24,6 @@ export interface Layout {
   searchInput: HTMLInputElement; // #menu-search
   wsList: HTMLElement; // #ws-list, lista de projetos e tarefas
   sideFoot: HTMLElement; // #side-foot, arquivadas e encerrar a aba ativa
-  sidebarAddButton: HTMLButtonElement; // #ws-add-btn, + do cabeçalho do menu (Nova tarefa)
   menuCloseButton: HTMLButtonElement; // #menu-close-btn, × para fechar a gaveta em telas estreitas
   addProjectButton: HTMLButtonElement; // #add-project-btn, "Adicionar projeto…" no rodapé
   settingsButton: HTMLButtonElement; // #settings-btn, engrenagem do rodapé
@@ -58,7 +57,6 @@ export function mountLayout(root: HTMLElement): Layout {
             <span class="side-actions">
               <button type="button" class="head-btn" id="menu-search-btn" aria-label="Buscar" title="Buscar (Alt+/)" aria-expanded="false" aria-controls="menu-search-row">${ICON_SEARCH}</button>
               <button type="button" class="head-btn" id="menu-mode-btn" aria-label="Modo do menu" title="Modo do menu" aria-haspopup="menu" aria-expanded="false" aria-controls="menu-modes">${ICON_GROUP}</button>
-              <button type="button" class="head-btn" id="ws-add-btn" aria-label="Nova tarefa" title="Nova tarefa">${ICON_PLUS}</button>
               <button type="button" class="head-btn menu-close-btn" id="menu-close-btn" aria-label="Fechar menu" title="Fechar menu">${ICON_CLOSE}</button>
             </span>
             <div class="mode-pop" id="menu-modes" role="menu" aria-label="Modo do menu" hidden></div>
@@ -123,7 +121,6 @@ export function mountLayout(root: HTMLElement): Layout {
     searchInput: q<HTMLInputElement>("#menu-search"),
     wsList: q(`#${LIST_ID}`),
     sideFoot: q("#side-foot"),
-    sidebarAddButton: q<HTMLButtonElement>("#ws-add-btn"),
     menuCloseButton: q<HTMLButtonElement>("#menu-close-btn"),
     addProjectButton: q<HTMLButtonElement>("#add-project-btn"),
     settingsButton: q<HTMLButtonElement>("#settings-btn"),

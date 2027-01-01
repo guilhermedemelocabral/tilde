@@ -25,6 +25,7 @@ export interface SwitcherItem {
   label: string;
   sub: string;
   machine: string;
+  shortcut?: string;
   state?: IconState;
   action: SwitcherAction;
 }
@@ -95,8 +96,9 @@ export function switcherItems(machines: Machine[], views: WorkspaceView[], wallO
       id: "act:wall",
       group: "action",
       label: "Mural",
-      sub: "Alternar visão em grade (Alt+M)",
+      sub: "Alternar visão em grade",
       machine: "",
+      shortcut: "Alt+M",
       action: { kind: "wall" },
     });
   }
@@ -105,8 +107,9 @@ export function switcherItems(machines: Machine[], views: WorkspaceView[], wallO
       id: "act:new-task",
       group: "action",
       label: "Nova tarefa",
-      sub: "Escolher projeto (Alt+N)",
+      sub: "Escolher projeto",
       machine: "",
+      shortcut: "Alt+N",
       action: { kind: "new-task" },
     },
     {
@@ -121,8 +124,9 @@ export function switcherItems(machines: Machine[], views: WorkspaceView[], wallO
       id: "act:shortcuts",
       group: "action",
       label: "Atalhos de teclado",
-      sub: "Lista completa (?)",
+      sub: "Lista completa",
       machine: "",
+      shortcut: "?",
       action: { kind: "shortcuts" },
     },
   );
@@ -214,18 +218,39 @@ export function openQuickSwitcher(opts: QuickSwitcherOpts): HTMLDialogElement {
     return item.action.tab.wsId === cur.wsId && item.action.tab.sid === cur.sid;
   };
 
+  const groupKindLabel = (item: SwitcherItem): string => {
+    if (item.group === "external") return "tmux externo";
+    if (item.group === "project") return "nova tarefa";
+    if (item.group === "action") return "ação";
+    return "";
+  };
+
   const render = (): void => {
     filtered = filterSwitcher(all, input.value);
-    const rows: HTMLElement[] = [];
+    const groups: HTMLElement[] = [];
     let lastGroup: SwitcherGroup | null = null;
+    let curGroupEl: HTMLElement | null = null;
     filtered.forEach((item, i) => {
-      if (item.group !== lastGroup) {
+      if (item.group !== lastGroup || !curGroupEl) {
         lastGroup = item.group;
-        rows.push(h("div", { cls: "nt-group-head", text: GROUP_LABEL[item.group], attrs: { role: "presentation", "aria-hidden": "true" } }));
+        const headId = `qs-g-${item.group}`;
+        curGroupEl = h(
+          "div",
+          { cls: "qs-group", attrs: { role: "group", "aria-labelledby": headId } },
+          h("div", { cls: "nt-group-head", text: GROUP_LABEL[item.group], attrs: { id: headId, role: "presentation" } }),
+        );
+        groups.push(curGroupEl);
       }
       const isOpen = isActiveTab(item);
-      const aria = [item.label, item.sub, item.machine, isOpen ? "aberta" : ""].filter((x) => x !== "").join(" ");
-      rows.push(
+      const aria = [item.label, groupKindLabel(item), item.sub, item.machine, item.shortcut ?? "", isOpen ? "aberta" : ""]
+        .filter((x) => x !== "")
+        .join(", ");
+      const right = item.shortcut
+        ? h("kbd", { cls: "qs-kbd", text: item.shortcut })
+        : item.machine
+          ? h("span", { cls: "nt-machine qs-right", text: item.machine })
+          : null;
+      curGroupEl.append(
         h(
           "div",
           {
@@ -238,15 +263,15 @@ export function openQuickSwitcher(opts: QuickSwitcherOpts): HTMLDialogElement {
               },
             },
           },
-          item.state ? stateIcon(item.state) : null,
+          h("span", { cls: "qs-ic-slot", attrs: { "aria-hidden": "true" } }, item.state ? stateIcon(item.state) : null),
           h("span", { cls: "nt-name", text: item.label }),
           isOpen ? h("span", { cls: "qs-open", text: "aberta" }) : null,
           item.sub ? h("span", { cls: "qs-sub", text: item.sub }) : null,
-          item.machine ? h("span", { cls: "nt-machine", text: item.machine }) : null,
+          right,
         ),
       );
     });
-    scroller.replaceChildren(...rows);
+    scroller.replaceChildren(...groups);
     empty.hidden = filtered.length > 0;
     empty.textContent = filtered.length > 0 ? "" : `Nenhum resultado para “${input.value.trim()}”.`;
     setActive(filtered.length > 0 ? 0 : -1, false);
